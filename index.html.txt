@@ -1,0 +1,2507 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مدينتنا — تحدي متابعي القناة</title>
+
+  <!-- Google Fonts: Cairo & Tajawal -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Leaflet CSS & JS for Interactive Arab World Map -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+  <!-- Three.js (WebGL) for True 3D / 2.5D Street View & 360 Dome -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            cairo: ['Cairo', 'sans-serif'],
+            tajawal: ['Tajawal', 'sans-serif'],
+          },
+          colors: {
+            sand: {
+              50: '#fdfbf7',
+              100: '#f9f3e6',
+              200: '#f1e3c6',
+              400: '#e0b86b',
+              500: '#d4a03e',
+              600: '#b88228',
+            },
+            midnight: {
+              800: '#162033',
+              900: '#0d1422',
+              950: '#070b14',
+            },
+            emeraldArab: {
+              500: '#10b981',
+              600: '#059669',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: 'Cairo', sans-serif;
+    }
+
+    body {
+      background-color: #070b14;
+      color: #f8fafc;
+      overflow-x: hidden;
+      user-select: none;
+    }
+
+    /* Subtle Geometric Arabesque Pattern Overlay */
+    .arabesque-bg {
+      background-color: #070b14;
+      background-image: radial-gradient(rgba(212, 160, 62, 0.12) 1px, transparent 1px),
+                        radial-gradient(rgba(16, 185, 129, 0.08) 1px, #070b14 1px);
+      background-size: 36px 36px;
+      background-position: 0 0, 18px 18px;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0d1422;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #d4a03e;
+    }
+
+    /* Panoramic Viewer Dragging Cursor */
+    .pano-grab {
+      cursor: grab;
+      touch-action: none;
+    }
+    .pano-grab:active {
+      cursor: grabbing;
+    }
+
+    /* 2.5D Isometric Map Tilt Effect */
+    #guess-map-perspective {
+      perspective: 950px;
+      overflow: hidden;
+      background: #0d1422;
+    }
+    #guess-map {
+      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+      transform-origin: 50% 60%;
+    }
+    #guess-map.map-25d-tilted {
+      transform: rotateX(34deg) scale(1.22) translateY(-8%);
+    }
+
+    /* Expandable Mini-Map Container (GeoGuessr / Madinetna Style) */
+    #mini-map-wrapper {
+      transition: all 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+      width: 310px;
+      height: 220px;
+    }
+
+    #mini-map-wrapper.expanded,
+    #mini-map-wrapper:hover {
+      width: min(540px, 92vw);
+      height: min(390px, 56vh);
+    }
+
+    @media (max-width: 640px) {
+      #mini-map-wrapper {
+        width: 92vw;
+        height: 200px;
+      }
+      #mini-map-wrapper.expanded {
+        width: 94vw;
+        height: 46vh;
+      }
+    }
+
+    /* Leaflet Custom Pin Styles */
+    .custom-guess-pin {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #ef4444;
+      color: white;
+      border: 3px solid #ffffff;
+      border-radius: 50%;
+      box-shadow: 0 4px 14px rgba(239, 68, 68, 0.65);
+      font-size: 14px;
+    }
+
+    .custom-actual-pin {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #10b981;
+      color: white;
+      border: 3px solid #ffffff;
+      border-radius: 50%;
+      box-shadow: 0 4px 16px rgba(16, 185, 129, 0.75);
+      font-size: 15px;
+    }
+
+    /* Smooth Pulse Animation */
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+    .animate-float {
+      animation: floatSlow 3.5s ease-in-out infinite;
+    }
+
+    /* Toast Notification */
+    #toast-box {
+      transition: transform 0.3s ease, opacity 0.3s ease;
+    }
+  </style>
+</head>
+<body class="arabesque-bg min-h-screen flex flex-col">
+
+  <!-- Toast Notification Banner (Replaces alert) -->
+  <div id="toast-box" class="fixed top-5 left-1/2 -translate-x-1/2 z-[9999] pointer-events-none opacity-0 -translate-y-4">
+    <div id="toast-content" class="bg-midnight-800 border border-sand-500/60 text-white px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-3 text-sm font-bold">
+      <i id="toast-icon" class="fa-solid fa-circle-info text-sand-400 text-lg"></i>
+      <span id="toast-text">تم التنفيذ بنجاح</span>
+    </div>
+  </div>
+
+  <!-- Top Navigation Header -->
+  <header class="w-full bg-midnight-900/90 backdrop-blur-md border-b border-slate-800/80 px-4 py-3 flex items-center justify-between sticky top-0 z-50">
+    <div class="flex items-center gap-3 cursor-pointer" onclick="goHome()">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sand-400 to-sand-600 flex items-center justify-center text-midnight-950 font-black text-xl shadow-lg shadow-sand-500/20">
+        <i class="fa-solid fa-compass"></i>
+      </div>
+      <div>
+        <h1 class="text-lg sm:text-xl font-black tracking-tight text-white flex items-center gap-2">
+          مدينتنا
+          <span class="text-xs font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded-full">تحدي المشتركين</span>
+        </h1>
+        <p class="text-[11px] text-slate-400 hidden sm:block">اكتشف مدن العالم العربي ونافس متابعي القناة</p>
+      </div>
+    </div>
+
+    <!-- HUD Score & Round (Visible during gameplay) -->
+    <div id="gameplay-hud" class="hidden items-center gap-2 sm:gap-5">
+      <div class="bg-midnight-800/90 border border-slate-700/70 px-3 sm:px-4 py-1.5 rounded-xl text-center">
+        <div class="text-[10px] text-slate-400 font-bold">الجولة</div>
+        <div id="hud-round" class="text-sm sm:text-base font-black text-sand-400">1 / 5</div>
+      </div>
+      <div class="bg-midnight-800/90 border border-slate-700/70 px-3 sm:px-4 py-1.5 rounded-xl text-center">
+        <div class="text-[10px] text-slate-400 font-bold">النقاط</div>
+        <div id="hud-score" class="text-sm sm:text-base font-black text-emerald-400">0</div>
+      </div>
+    </div>
+
+    <!-- Right Controls: Player House Studio, Sound Toggle & Creator Studio -->
+    <div class="flex items-center gap-2">
+      <button onclick="openHouseModal()" class="px-3 sm:px-4 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/50 text-emerald-300 text-xs sm:text-sm font-bold flex items-center gap-2 transition">
+        <i class="fa-solid fa-house-chimney-user"></i>
+        <span class="hidden sm:inline">بيتي 3D (<span id="header-house-lvl">Lv.1</span>)</span>
+        <span class="sm:hidden">بيتي</span>
+      </button>
+      <button id="sound-toggle-btn" onclick="toggleSound()" title="تفعيل/كتم الصوت" class="p-2.5 rounded-xl bg-midnight-800 hover:bg-slate-800 border border-slate-700/80 text-slate-300 transition">
+        <i id="sound-icon" class="fa-solid fa-volume-high text-sand-400"></i>
+      </button>
+      <button onclick="openCreatorModal()" class="px-3 sm:px-4 py-2 rounded-xl bg-midnight-800 hover:bg-slate-800 border border-sand-500/40 text-sand-400 text-xs sm:text-sm font-bold flex items-center gap-2 transition">
+        <i class="fa-solid fa-sliders"></i>
+        <span class="hidden sm:inline">إعداد تحدي القناة</span>
+        <span class="sm:hidden">تخصيص</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ==================== 1. START SCREEN / LOBBY ==================== -->
+  <main id="screen-start" class="flex-1 flex flex-col items-center justify-center px-4 py-8">
+    <div class="max-w-4xl w-full text-center space-y-6">
+      <!-- Hero Badge -->
+      <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-sand-500/15 border border-sand-500/30 text-sand-400 text-xs sm:text-sm font-bold animate-float">
+        <i class="fa-brands fa-youtube text-red-500 text-base"></i>
+        <span>نسخة البث المباشر وتحديات المتابعين في العالم العربي</span>
+      </div>
+
+      <h2 class="text-3xl sm:text-5xl md:text-6xl font-black text-white leading-tight">
+        هل تعرف شوارع ومعالم
+        <span class="text-transparent bg-clip-text bg-gradient-to-l from-sand-400 via-amber-300 to-emerald-400">الوطن العربي؟</span>
+      </h2>
+
+      <p class="text-slate-300 text-sm sm:text-lg max-w-2xl mx-auto leading-relaxed font-tajawal">
+        تجوّل في أزقة المدن العربية، اقرأ اللافتات، لاحظ اللهجة والمعمار، ثم ضع دبوسك على الخريطة في أقرب نقطة ممكنة واجمع أعلى رصيد لمشاركته في تعليقات القناة!
+      </p>
+
+      <!-- Player Name Input -->
+      <div class="max-w-md mx-auto bg-midnight-900/90 border border-slate-800 p-4 rounded-2xl shadow-xl">
+        <label for="player-name-input" class="block text-xs font-bold text-slate-400 mb-2 text-right">
+          <i class="fa-solid fa-user-astronaut text-sand-400 ml-1"></i>
+          اسمك في لوحة المتصدرين (اختياري):
+        </label>
+        <input
+          id="player-name-input"
+          type="text"
+          maxlength="24"
+          placeholder="مثال: أحمد_الجزائري / متابع وفي"
+          class="w-full bg-midnight-950 border border-slate-700 focus:border-sand-500 rounded-xl px-4 py-2.5 text-white text-sm outline-none transition"
+        />
+      </div>
+
+      <!-- Mode Cards -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-5 max-w-3xl mx-auto pt-2 text-right">
+        <!-- Standard Arab World Mode -->
+        <div class="bg-gradient-to-b from-midnight-800/90 to-midnight-900/95 border border-slate-700/80 hover:border-sand-500/70 rounded-3xl p-6 shadow-2xl flex flex-col justify-between transition group">
+          <div>
+            <div class="w-12 h-12 rounded-2xl bg-sand-500/20 border border-sand-500/40 text-sand-400 flex items-center justify-center text-2xl mb-4 group-hover:scale-110 transition">
+              <i class="fa-solid fa-earth-africa"></i>
+            </div>
+            <h3 class="text-xl font-black text-white mb-2">جولة العالم العربي 3D (5 جولات)</h3>
+            <p class="text-slate-400 text-sm leading-relaxed mb-5">
+              تحدٍ ثلاثي الأبعاد يأخذك في رحلة عبر 15 مدينة عربية من المحيط إلى الخليج. استكشف الشوارع 360° واجمع حتى 25,000 نقطة.
+            </p>
+          </div>
+          <button onclick="startGame('arab')" class="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-l from-sand-500 to-amber-500 hover:from-sand-400 hover:to-amber-400 text-midnight-950 font-black text-base shadow-lg shadow-sand-500/25 flex items-center justify-center gap-2 transition active:scale-95">
+            <i class="fa-solid fa-cube"></i>
+            <span>ابدأ الاستكشاف ثلاثي الأبعاد</span>
+          </button>
+        </div>
+
+        <!-- Custom Subscriber / Channel Challenge Mode -->
+        <div class="bg-gradient-to-b from-midnight-800/90 to-midnight-900/95 border border-slate-700/80 hover:border-emerald-500/70 rounded-3xl p-6 shadow-2xl flex flex-col justify-between transition group">
+          <div>
+            <div class="flex items-center justify-between mb-4">
+              <div class="w-12 h-12 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center text-2xl group-hover:scale-110 transition">
+                <i class="fa-solid fa-users-viewfinder"></i>
+              </div>
+              <span id="custom-count-badge" class="text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-3 py-1 rounded-full">
+                0 أماكن مضافة
+              </span>
+            </div>
+            <h3 class="text-xl font-black text-white mb-2">تحدي المشتركين المخصص</h3>
+            <p class="text-slate-400 text-sm leading-relaxed mb-5">
+              العب بالأماكن التي أضافها صانع المحتوى أو المشتركون! يمكنك استيراد كود التحدي من وصف الفيديو أو إضافة أماكنك الخاصة.
+            </p>
+          </div>
+          <div class="flex gap-2">
+            <button onclick="startGame('custom')" class="flex-1 py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm sm:text-base shadow-lg shadow-emerald-600/25 flex items-center justify-center gap-2 transition active:scale-95">
+              <i class="fa-solid fa-bolt"></i>
+              <span>العب المخصص</span>
+            </button>
+            <button onclick="openCreatorModal()" class="py-3.5 px-4 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-sm border border-slate-600 transition" title="إضافة أو استيراد أماكن">
+              <i class="fa-solid fa-plus"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick How-to-Play Strip -->
+      <div class="grid grid-cols-3 gap-3 max-w-2xl mx-auto pt-4 text-xs sm:text-sm text-slate-300">
+        <div class="bg-midnight-900/60 border border-slate-800/80 rounded-2xl p-3">
+          <i class="fa-solid fa-vr-cardboard text-sand-400 text-lg mb-1 block"></i>
+          <span>1. تجوّل 3D وتنقل في الشارع</span>
+        </div>
+        <div class="bg-midnight-900/60 border border-slate-800/80 rounded-2xl p-3">
+          <i class="fa-solid fa-layer-group text-red-400 text-lg mb-1 block"></i>
+          <span>2. بدّل الخريطة 2.5D وضع دبوسك</span>
+        </div>
+        <div class="bg-midnight-900/60 border border-slate-800/80 rounded-2xl p-3">
+          <i class="fa-solid fa-share-nodes text-emerald-400 text-lg mb-1 block"></i>
+          <span>3. انسخ نتيجتك للتعليقات</span>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ==================== 2. GAMEPLAY SCREEN (3D / 2.5D ENGINE) ==================== -->
+  <section id="screen-game" class="hidden flex-1 relative w-full h-[calc(100vh-64px)] overflow-hidden bg-black">
+    
+    <!-- Interactive 3D WebGL Street View & 360 Dome Viewport -->
+    <div id="pano-viewport" class="w-full h-full relative overflow-hidden pano-grab bg-midnight-950">
+      <div id="three-container" class="w-full h-full"></div>
+
+      <!-- Subtle Vignette Overlay -->
+      <div class="pointer-events-none absolute inset-0 shadow-[inset_0_0_95px_rgba(0,0,0,0.6)]"></div>
+
+      <!-- Top Floating Controls: 3D/360 View Toggle, Compass & Hints -->
+      <div class="absolute top-4 right-4 left-4 z-20 flex flex-wrap items-start justify-between gap-3 pointer-events-none">
+        <div class="flex flex-col gap-2 pointer-events-auto max-w-sm">
+          <div class="flex items-center gap-2 flex-wrap">
+            <button onclick="toggle3DViewMode()" class="px-3.5 py-2 rounded-xl bg-midnight-900/90 hover:bg-midnight-800 border border-sand-500/40 text-sand-300 text-xs font-bold flex items-center gap-2 shadow-xl transition">
+              <i id="view-mode-icon" class="fa-solid fa-city"></i>
+              <span id="view-mode-label">مدينة 3D</span>
+            </button>
+            <button onclick="stepStreetWaypoint(1)" class="px-3 py-2 rounded-xl bg-midnight-900/90 hover:bg-midnight-800 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center gap-1.5 shadow-xl transition" title="تقدم للأمام في الشارع">
+              <i class="fa-solid fa-arrow-up"></i>
+              <span>تقدم</span>
+            </button>
+            <button onclick="stepStreetWaypoint(-1)" class="px-3 py-2 rounded-xl bg-midnight-900/90 hover:bg-midnight-800 border border-slate-700 text-slate-300 text-xs font-bold flex items-center gap-1.5 shadow-xl transition" title="ارجع للخلف">
+              <i class="fa-solid fa-arrow-down"></i>
+              <span>تراجع</span>
+            </button>
+            <button onclick="zoomViewer(-8)" class="px-2.5 py-2 rounded-xl bg-midnight-900/90 hover:bg-midnight-800 border border-slate-700 text-slate-200 text-xs font-bold shadow-xl transition" title="تقريب">
+              <i class="fa-solid fa-magnifying-glass-plus"></i>
+            </button>
+            <button onclick="zoomViewer(8)" class="px-2.5 py-2 rounded-xl bg-midnight-900/90 hover:bg-midnight-800 border border-slate-700 text-slate-200 text-xs font-bold shadow-xl transition" title="تصغير">
+              <i class="fa-solid fa-magnifying-glass-minus"></i>
+            </button>
+          </div>
+
+          <!-- Hints Box -->
+          <div class="bg-midnight-900/90 backdrop-blur-md border border-slate-800/90 rounded-2xl p-3 shadow-xl space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-black text-sand-400 flex items-center gap-1.5">
+                <i class="fa-solid fa-lightbulb"></i>
+                تلميحات الجولة
+              </span>
+              <button id="unlock-hint-btn" onclick="unlockNextHint()" class="px-2.5 py-1 rounded-lg bg-sand-500/20 hover:bg-sand-500/30 border border-sand-500/40 text-sand-300 text-[11px] font-bold transition">
+                كشف تلميح (-300 نقطة)
+              </button>
+            </div>
+            <div id="hints-list" class="space-y-1.5 text-xs">
+              <p class="text-slate-400 italic">اسحب المشهد 360° أو انقر على الأسهم الخضراء في الشارع للتنقل!</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Compass Widget -->
+        <div class="pointer-events-auto bg-midnight-900/90 backdrop-blur-md border border-slate-800/90 px-3.5 py-2 rounded-2xl shadow-xl flex items-center gap-2.5 text-xs">
+          <div id="compass-needle" class="w-6 h-6 rounded-full bg-midnight-950 border border-sand-500/50 flex items-center justify-center text-red-400 transition-transform duration-150">
+            <i class="fa-solid fa-location-arrow text-[11px]"></i>
+          </div>
+          <div>
+            <div class="text-[10px] text-slate-400 font-bold">الاتجاه</div>
+            <div id="compass-dir" class="font-black text-sand-300">شمال</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Subscriber Suggestion Badge (if applicable) -->
+      <div id="subscriber-badge-overlay" class="hidden absolute bottom-4 right-4 z-20 bg-midnight-900/85 backdrop-blur-md border border-emerald-500/40 px-3.5 py-2 rounded-2xl text-xs text-emerald-300 font-bold items-center gap-2 shadow-xl">
+        <i class="fa-solid fa-user-check text-emerald-400"></i>
+        <span id="subscriber-badge-text">اقتراح المشترك: ضيف القناة</span>
+      </div>
+
+      <!-- Visit Player Houses Quick Bar -->
+      <div id="houses-visit-bar" class="hidden absolute bottom-4 right-4 z-20 bg-midnight-900/90 backdrop-blur-md border border-sand-500/40 px-3 py-2 rounded-2xl text-xs text-sand-200 font-bold items-center gap-2 shadow-xl flex-wrap max-w-[65vw]">
+        <i class="fa-solid fa-house-flag text-sand-400"></i>
+        <span>بيوت اللاعبين:</span>
+        <div id="houses-visit-buttons" class="flex items-center gap-1.5 flex-wrap"></div>
+      </div>
+    </div>
+
+    <!-- Bottom-Left Expandable Leaflet Map (2D / 2.5D Isometric Tilt) & Guess Button -->
+    <div class="absolute bottom-4 left-4 z-30 flex flex-col items-start gap-2.5">
+      <div id="mini-map-wrapper" class="rounded-2xl overflow-hidden border-2 border-slate-700/90 shadow-2xl bg-midnight-900 relative flex flex-col">
+        <!-- Map Top Bar -->
+        <div class="bg-midnight-900 px-3 py-1.5 border-b border-slate-800 flex items-center justify-between text-xs z-20">
+          <span class="font-bold text-slate-300 flex items-center gap-1.5">
+            <i class="fa-solid fa-location-dot text-red-500"></i>
+            حدد الموقع على الخريطة
+          </span>
+          <div class="flex items-center gap-1.5">
+            <button id="map-25d-btn" onclick="toggleMap25D()" class="text-emerald-400 hover:text-emerald-300 font-black px-2 py-0.5 rounded bg-slate-800 border border-emerald-500/30 text-[11px]" title="تفعيل/إلغاء الإمالة ثلاثية الأبعاد 2.5D">
+              2.5D
+            </button>
+            <button onclick="toggleMapExpand()" class="text-sand-400 hover:text-sand-300 font-bold px-2 py-0.5 rounded bg-slate-800" title="تكبير/تصغير الخريطة">
+              <i id="map-expand-icon" class="fa-solid fa-up-right-and-down-left-from-center"></i>
+            </button>
+          </div>
+        </div>
+        <!-- 2.5D Perspective Wrapper & Leaflet Map Container -->
+        <div id="guess-map-perspective" class="w-full flex-1 relative">
+          <div id="guess-map" class="w-full h-full z-10"></div>
+        </div>
+      </div>
+
+      <!-- Submit Guess Button -->
+      <button
+        id="submit-guess-btn"
+        disabled
+        onclick="confirmGuess()"
+        class="w-full py-3.5 px-6 rounded-2xl bg-slate-800 text-slate-500 font-black text-sm sm:text-base shadow-xl transition flex items-center justify-center gap-2 cursor-not-allowed"
+      >
+        <i class="fa-solid fa-map-pin"></i>
+        <span id="submit-guess-label">اضغط على الخريطة لوضع دبوسك</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- ==================== 3. ROUND RESULT OVERLAY ==================== -->
+  <section id="screen-round-result" class="hidden flex-1 flex flex-col items-center justify-center px-4 py-6">
+    <div class="max-w-4xl w-full bg-midnight-900/95 border border-slate-800 rounded-3xl overflow-hidden shadow-2xl">
+      <!-- Result Map Showing Guess vs Actual -->
+      <div id="result-map" class="w-full h-64 sm:h-80 bg-midnight-950 border-b border-slate-800"></div>
+
+      <div class="p-6 sm:p-8 text-center space-y-5">
+        <div id="round-feedback-badge" class="inline-block px-4 py-1 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 text-xs sm:text-sm font-black">
+          أسطورة القناة! إجابة دقيقة جداً
+        </div>
+
+        <div>
+          <p class="text-slate-400 text-xs font-bold mb-1">الموقع الصحيح هو:</p>
+          <h3 id="result-city-title" class="text-2xl sm:text-3xl font-black text-white">القصبة — الجزائر العاصمة، الجزائر</h3>
+        </div>
+
+        <!-- Distance & Points Cards -->
+        <div class="grid grid-cols-2 gap-4 max-w-md mx-auto">
+          <div class="bg-midnight-950 border border-slate-800 rounded-2xl p-4">
+            <div class="text-xs text-slate-400 font-bold mb-1">المسافة عن الهدف</div>
+            <div id="result-distance" class="text-xl sm:text-2xl font-black text-sand-400">12 كم</div>
+          </div>
+          <div class="bg-midnight-950 border border-slate-800 rounded-2xl p-4">
+            <div class="text-xs text-slate-400 font-bold mb-1">نقاط الجولة</div>
+            <div id="result-points" class="text-xl sm:text-2xl font-black text-emerald-400">+4,920</div>
+          </div>
+        </div>
+
+        <!-- Progress Bar out of 5000 -->
+        <div class="max-w-md mx-auto">
+          <div class="w-full h-3 bg-midnight-950 rounded-full overflow-hidden border border-slate-800">
+            <div id="result-score-bar" class="h-full bg-gradient-to-l from-emerald-400 to-sand-400 transition-all duration-700" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- Cultural Fun Fact -->
+        <div class="bg-midnight-800/70 border border-slate-700/70 rounded-2xl p-4 max-w-2xl mx-auto text-right flex items-start gap-3">
+          <i class="fa-solid fa-mosque text-sand-400 text-xl mt-1"></i>
+          <div>
+            <div class="text-xs font-black text-sand-400 mb-0.5">معلومة عن المدينة:</div>
+            <p id="result-fact" class="text-xs sm:text-sm text-slate-300 leading-relaxed font-tajawal"></p>
+          </div>
+        </div>
+
+        <button id="next-round-btn" onclick="nextRound()" class="px-8 py-3.5 rounded-2xl bg-gradient-to-l from-sand-500 to-amber-500 hover:from-sand-400 hover:to-amber-400 text-midnight-950 font-black text-base shadow-lg shadow-sand-500/25 transition active:scale-95">
+          <span>الجولة التالية</span>
+          <i class="fa-solid fa-arrow-left mr-2"></i>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 4. FINAL SUMMARY & YOUTUBE SHARE SCREEN ==================== -->
+  <section id="screen-final" class="hidden flex-1 flex flex-col items-center justify-center px-4 py-8">
+    <div class="max-w-4xl w-full bg-midnight-900/95 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6">
+      <div class="text-center space-y-2">
+        <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-sand-400 to-amber-600 text-midnight-950 text-3xl flex items-center justify-center mx-auto shadow-xl shadow-sand-500/20">
+          <i class="fa-solid fa-trophy"></i>
+        </div>
+        <h2 class="text-2xl sm:text-4xl font-black text-white">انتهى التحدي!</h2>
+        <p id="final-player-rank" class="text-sand-400 font-black text-base sm:text-lg">الرتبة: رحّالة العرب المخضرم 🧭</p>
+      </div>
+
+      <!-- Total Score Box -->
+      <div class="bg-midnight-950 border border-sand-500/30 rounded-3xl p-5 text-center max-w-md mx-auto">
+        <div class="text-xs text-slate-400 font-bold mb-1">المجموع النهائي</div>
+        <div class="text-4xl sm:text-5xl font-black text-emerald-400">
+          <span id="final-total-score">0</span>
+          <span class="text-lg text-slate-500 font-bold">/ <span id="final-max-score">25,000</span></span>
+        </div>
+      </div>
+
+      <!-- Summary Map of All Rounds -->
+      <div id="final-summary-map" class="w-full h-64 rounded-2xl overflow-hidden border border-slate-800"></div>
+
+      <!-- Breakdown Table -->
+      <div id="final-rounds-list" class="space-y-2.5"></div>
+
+      <!-- Share to YouTube Comments & Replay Actions -->
+      <div class="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+        <button onclick="openHouseModal(true)" class="w-full sm:w-auto px-6 py-4 rounded-2xl bg-gradient-to-l from-sand-500 to-amber-500 hover:from-sand-400 hover:to-amber-400 text-midnight-950 font-black text-sm sm:text-base shadow-lg shadow-sand-500/25 flex items-center justify-center gap-2 transition active:scale-95">
+          <i class="fa-solid fa-hammer"></i>
+          <span>ترقية بيتي بالنقاط</span>
+        </button>
+
+        <button onclick="copyShareResult()" class="w-full sm:w-auto px-6 py-4 rounded-2xl bg-gradient-to-l from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 text-white font-black text-sm sm:text-base shadow-lg shadow-emerald-600/25 flex items-center justify-center gap-2 transition active:scale-95">
+          <i class="fa-solid fa-copy"></i>
+          <span>نسخ النتيجة لمشاركتها في تعليقات القناة</span>
+        </button>
+
+        <button onclick="goHome()" class="w-full sm:w-auto px-6 py-4 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm sm:text-base border border-slate-700 flex items-center justify-center gap-2 transition">
+          <i class="fa-solid fa-rotate-right"></i>
+          <span>العودة للرئيسية</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 4.5 PLAYER HOUSES 3D STUDIO MODAL ==================== -->
+  <div id="house-modal" class="hidden fixed inset-0 z-[105] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-midnight-900 border border-slate-700 rounded-3xl max-w-3xl w-full p-5 sm:p-7 shadow-2xl space-y-5 my-8 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-4">
+        <div>
+          <h3 class="text-xl font-black text-white flex items-center gap-2">
+            <i class="fa-solid fa-house-chimney-user text-emerald-400"></i>
+            حي المشتركين — بيوت اللاعبين 3D
+          </h3>
+          <p class="text-xs text-slate-400 mt-0.5">لكل لاعب بيته الخاص في الشارع ثلاثي الأبعاد! طوّر بيتك بنقاطك أو أضف بيوت لاعبين آخرين لزيارتها</p>
+        </div>
+        <button onclick="closeHouseModal()" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <!-- Current Player House Card & Upgrade -->
+      <div class="bg-midnight-950/90 border border-emerald-500/30 rounded-2xl p-4 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="text-xs text-slate-400 font-bold">بيت اللاعب الحالي</div>
+            <div id="house-owner-title" class="text-lg font-black text-white">متابع وفي — المستوى 1</div>
+          </div>
+          <div class="text-left">
+            <div class="text-xs text-slate-400 font-bold">رصيد البناء (نقاطك)</div>
+            <div id="house-build-points" class="text-lg font-black text-emerald-400">0 نقطة</div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-300 mb-1">اسم اللاعب / صاحب البيت</label>
+            <input id="house-owner-input" type="text" maxlength="24" placeholder="اسم اللاعب" class="w-full bg-midnight-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-300 mb-1">طراز البيت 3D</label>
+            <select id="house-style-input" class="w-full bg-midnight-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-emerald-500">
+              <option value="courtyard">دار عربية بفناء وقبة</option>
+              <option value="villa">فيلا عصرية بحديقة</option>
+              <option value="tower">برج سكني مطل</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-300 mb-1">لون واجهة البيت</label>
+            <select id="house-color-input" class="w-full bg-midnight-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-emerald-500">
+              <option value="#f8fafc">أبيض ناصع</option>
+              <option value="#fbbf24">ذهبي رملي</option>
+              <option value="#34d399">أخضر زمردي</option>
+              <option value="#38bdf8">أزرق سماوي</option>
+              <option value="#f87171">قرميدي دافئ</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <button onclick="savePlayerHouseCustomization()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs border border-slate-600 transition">
+            <i class="fa-solid fa-floppy-disk ml-1"></i>
+            حفظ تصميم البيت
+          </button>
+
+          <button id="upgrade-house-btn" onclick="upgradePlayerHouse()" class="px-5 py-2.5 rounded-xl bg-gradient-to-l from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 text-white font-black text-xs shadow-lg shadow-emerald-600/25 transition">
+            <i class="fa-solid fa-arrow-up-right-dots ml-1"></i>
+            ترقية البيت (+1 طابق) — تكلفة 1,500 نقطة
+          </button>
+        </div>
+      </div>
+
+      <!-- Add Another Player's House to the Neighborhood -->
+      <div class="bg-midnight-950/70 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <div class="text-xs font-black text-sand-400">
+          <i class="fa-solid fa-user-plus ml-1"></i>
+          إضافة بيت لاعب آخر في الحي (للبث المباشر وتحديات المتابعين):
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+          <input id="peer-name-input" type="text" maxlength="20" placeholder="اسم اللاعب (مثال: سارة)" class="bg-midnight-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-sand-500" />
+          <select id="peer-style-input" class="bg-midnight-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-sand-500">
+            <option value="courtyard">دار عربية</option>
+            <option value="villa">فيلا عصرية</option>
+            <option value="tower">برج سكني</option>
+          </select>
+          <input id="peer-lvl-input" type="number" min="1" max="10" value="2" placeholder="المستوى" class="bg-midnight-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-sand-500" />
+          <button onclick="addPeerHouse()" class="py-2 px-3 rounded-xl bg-sand-500 hover:bg-sand-400 text-midnight-950 font-black text-xs transition">
+            إضافة بيته
+          </button>
+        </div>
+
+        <div id="all-player-houses-list" class="space-y-1.5 max-h-40 overflow-y-auto pt-1 text-xs"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 5. CREATOR & SUBSCRIBERS CHALLENGE MODAL ==================== -->
+  <div id="creator-modal" class="hidden fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-midnight-900 border border-slate-700 rounded-3xl max-w-3xl w-full p-5 sm:p-7 shadow-2xl space-y-5 my-8 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-4">
+        <div>
+          <h3 class="text-xl font-black text-white flex items-center gap-2">
+            <i class="fa-solid fa-wand-magic-sparkles text-sand-400"></i>
+            لوحة صانع المحتوى والمشتركين
+          </h3>
+          <p class="text-xs text-slate-400 mt-0.5">أضف أماكن جديدة لتحدي متابعيك أو استورد كود تحدي جاهز</p>
+        </div>
+        <button onclick="closeCreatorModal()" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <!-- Add New Location Form -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 bg-midnight-950/80 p-4 rounded-2xl border border-slate-800">
+        <div class="space-y-2.5">
+          <div>
+            <label class="block text-xs font-bold text-slate-300 mb-1">اسم المدينة / البلدة *</label>
+            <input id="custom-city-input" type="text" placeholder="مثال: قسنطينة — جسر سيدي مسيد" class="w-full bg-midnight-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-sand-500" />
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-xs font-bold text-slate-300 mb-1">الدولة *</label>
+              <input id="custom-country-input" type="text" placeholder="مثال: الجزائر" class="w-full bg-midnight-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-sand-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-300 mb-1">اسم المشترك</label>
+              <input id="custom-subscriber-input" type="text" placeholder="مثال: @أحمد" class="w-full bg-midnight-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-sand-500" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-300 mb-1">الطابع المعماري 3D للمنطقة *</label>
+            <select id="custom-biome-input" class="w-full bg-midnight-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-sand-500">
+              <option value="maghreb">مغاربي / أندلسي (أقواس بيضاء ونخيل)</option>
+              <option value="gulf">خليجي حديث (أبراج زجاجية وطرق واسعة)</option>
+              <option value="historic">مصري / إسلامي تاريخي (مآذن وأحجار دافئة)</option>
+              <option value="levant">شامي / جبلي (بيوت حجرية وتلال خضراء)</option>
+              <option value="desert">صحراوي / تراثي (عمارة طينية وسماء ذهبية)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-300 mb-1">رابط صورة بانورامية (اختياري)</label>
+            <input id="custom-img-input" type="url" placeholder="اتركه فارغاً لاستخدام عالم 3D التلقائي..." class="w-full bg-midnight-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-sand-500 text-left" dir="ltr" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-300 mb-1">تلميح للمشتركين (اختياري)</label>
+            <input id="custom-hint-input" type="text" placeholder="مثال: مدينة الجسور المعلقة في الشرق" class="w-full bg-midnight-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-sand-500" />
+          </div>
+        </div>
+
+        <!-- Mini Picker Map -->
+        <div class="flex flex-col">
+          <label class="block text-xs font-bold text-sand-400 mb-1">
+            <i class="fa-solid fa-crosshairs ml-1"></i>
+            انقر على الخريطة لتحديد الإحداثيات الصحيحة *
+          </label>
+          <div id="picker-map" class="w-full h-44 rounded-xl overflow-hidden border border-slate-700"></div>
+          <div id="picker-coords-display" class="text-[11px] text-slate-400 mt-1.5 text-center font-mono" dir="ltr">
+            لم يتم تحديد نقطة بعد
+          </div>
+          <button onclick="addCustomLocation()" class="mt-2 w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs transition">
+            <i class="fa-solid fa-plus ml-1"></i>
+            إضافة المكان لقائمة التحدي
+          </button>
+        </div>
+      </div>
+
+      <!-- Current Custom Locations List -->
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-black text-slate-300">الأماكن المخصصة المحفوظة (<span id="modal-custom-count">0</span>):</span>
+          <button onclick="clearCustomLocations()" class="text-xs text-red-400 hover:underline">مسح الكل</button>
+        </div>
+        <div id="custom-locations-list" class="max-h-32 overflow-y-auto space-y-1.5 text-xs"></div>
+      </div>
+
+      <!-- Export / Import Challenge Code for Subscribers -->
+      <div class="bg-midnight-950 p-4 rounded-2xl border border-sand-500/30 space-y-2.5">
+        <div class="text-xs font-black text-sand-400 flex items-center gap-1.5">
+          <i class="fa-solid fa-share-from-square"></i>
+          مشاركة كود التحدي مع المتابعين (ضعه في وصف الفيديو أو البث):
+        </div>
+        <div class="flex gap-2">
+          <input id="challenge-code-box" type="text" placeholder="الصق كود التحدي هنا للاستيراد، أو اضغط تصدير..." class="flex-1 bg-midnight-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-200 font-mono" dir="ltr" />
+          <button onclick="exportChallengeCode()" class="px-3 py-2 rounded-xl bg-sand-500 text-midnight-950 font-black text-xs whitespace-nowrap">
+            تصدير ونسخ
+          </button>
+          <button onclick="importChallengeCode()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs whitespace-nowrap border border-slate-600">
+            استيراد
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ==================== VERIFIED 15 ARAB WORLD LOCATIONS WITH 3D BIOMES ====================
+    const DEFAULT_ARAB_LOCATIONS = [
+      {
+        id: 'alg-1',
+        city: 'الجزائر العاصمة — البريد المركزي وساحة موريس أودان',
+        country: 'الجزائر',
+        lat: 36.7728,
+        lng: 3.0588,
+        biome: 'maghreb',
+        streetSign: 'شارع ديدوش مراد • 16000',
+        image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/8/87/Grande_Poste_d%27Alger_2018.jpg/1280px-Grande_Poste_d%27Alger_2018.jpg',
+        hints: [
+          'المعمار يجمع بين الطراز المغاربي الأندلسي والعمارة الكلاسيكية البيضاء.',
+          'مدينة ساحلية تُلقب بـ "البهجة" وتطل على البحر الأبيض المتوسط.',
+          'تقع في شمال الجزائر.'
+        ],
+        fact: 'تُعرف الجزائر العاصمة بلقب "الجزائر البيضاء" نظراً للون مبانيها الكولونيالية والأندلسية المطلة على خليج البحر المتوسط.'
+      },
+      {
+        id: 'alg-2',
+        city: 'قسنطينة — جسر سيدي مسيد والمدينة القديمة',
+        country: 'الجزائر',
+        lat: 36.3689,
+        lng: 6.6147,
+        biome: 'levant',
+        streetSign: 'نهج الجسور المعلقة • 25000',
+        image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/3/3c/Sidi_M%27Cid_Bridge_Constantine.jpg/1280px-Sidi_M%27Cid_Bridge_Constantine.jpg',
+        hints: [
+          'تُلقب بمدينة الجسور المعلقة وتبنى فوق صخرة عملاقة.',
+          'يخترقها وادي الرمال العميق وتشتهر بموسيقى المالوف.',
+          'تقع في الشرق الجزائري.'
+        ],
+        fact: 'تُعد قسنطينة واحدة من أقدم مدن العالم، وترتبط ضفتاها عبر سلسلة من الجسور المعلقة المذهلة فوق وادي الرمال.'
+      },
+      {
+        id: 'egy-1',
+        city: 'القاهرة — شارع المعز وخان الخليلي',
+        country: 'مصر',
+        lat: 30.0478,
+        lng: 31.2623,
+        biome: 'historic',
+        streetSign: 'حي الحسين • القاهرة التاريخية',
+        image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/d/d6/Al-Muizz_Street_in_Cairo.jpg/1280px-Al-Muizz_Street_in_Cairo.jpg',
+        hints: [
+          'مآذن مملوكية وفاطمية شاهقة وأجواء تاريخية عريقة.',
+          'أحد أقدم الشوارع الأثرية المفتوحة في العالم الإسلامي.',
+          'تقع في قلب القاهرة القديمة بمصر.'
+        ],
+        fact: 'يُعد شارع المعز لدين الله الفاطمي أكبر متحف مفتوح للآثار الإسلامية في العالم، ويعود تاريخه إلى أكثر من ألف عام.'
+      },
+      {
+        id: 'egy-2',
+        city: 'الأقصر — طريق الكباش ومعبد الكرنك',
+        country: 'مصر',
+        lat: 25.7188,
+        lng: 32.6573,
+        biome: 'desert',
+        streetSign: 'كورنيش النيل • طيبة القديمة',
+        image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/6/64/Karnak_Temple_Luxor_Egypt.jpg/1280px-Karnak_Temple_Luxor_Egypt.jpg',
+        hints: [
+          'تضم ثلث آثار العالم الفرعونية وتقع على ضفاف نهر النيل.',
+          'تشتهر بالمعابد الضخمة والأعمدة الحجرية المنقوشة.',
+          'تقع في صعيد مصر جنوباً.'
+        ],
+        fact: 'كانت مدينة الأقصر تُعرف قديماً باسم "طيبة"، وكانت عاصمة مصر في عصر الدولة الحديثة وتضم أعظم المعابد الأثرية.'
+      },
+      {
+        id: 'sau-1',
+        city: 'الدرعية التاريخية — حي الطريف (الرياض)',
+        country: 'السعودية',
+        lat: 24.7335,
+        lng: 46.5742,
+        biome: 'desert',
+        streetSign: 'وادي حنيفة • العمارة النجدية',
+        image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/1/1a/At-Turaif_District_in_ad-Dir%27iyah.jpg/1280px-At-Turaif_District_in_ad-Dir%27iyah.jpg',
+        hints: [
+          'عمارة نجدية تقليدية مبنية من الطين واللبن ذات نقوش مثلثية مميزة.',
+          'موقع مدرج على قائمة التراث العالمي لليونسكو قرب وادي حنيفة.',
+          'تقع على أطراف العاصمة السعودية الرياض.'
+        ],
+        fact: 'حي الطريف في الدرعية هو مهد الدولة السعودية الأولى، ويتميز بأسلوب العمارة النجدية المتكيفة مع المناخ الصحراوي.'
+      },
+      {
+        id: 'sau-2',
+        city: 'جدة التاريخية — حي البلد والرواشين',
+        country: 'السعودية',
+        lat: 21.4858,
+        lng: 39.1865,
+        biome: 'historic',
+        streetSign: 'باب مكة • جدة التاريخية',
+        image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/c/c8/Al-Balad_Jeddah_Buildings.jpg/1280px-Al-Balad_Jeddah_Buildings.jpg',
+        hints: [
+          'بيوت تراثية مبنية من الحجر المرجاني وتزينها الرواشين الخشبية المزخرفة.',
+          'تُلقب بـ "عروس البحر الأحمر" وبوابة الحرمين الشريفين.',
+          'تقع على الساحل الغربي للمملكة العربية السعودية.'
+        ],
+        fact: 'تتميز مباني جدة التاريخية (البلد) بالرواشين الخشبية المصنوعة من خشب الساج لتوفير الظل والتهوية الطبيعية.'
+      },
+      {
+        id: 'mar-1',
+        city: 'مراكش — ساحة جامع الفنا والكتبية',
+        country: 'المغرب',
+        lat: 31.6258,
+        lng: -7.9891,
+        biome: 'maghreb',
+        streetSign: 'ساحة الفنا • المدينة الحمراء',
+        image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/4/4c/Koutoubia_Mosque_Marrakech.jpg/1280px-Koutoubia_Mosque_Marrakech.jpg',
+        hints: [
+          'تُعرف بـ "المدينة الحمراء" بسبب لون أسوارها ومبانيها الطينية.',
+          'تظهر في الخلفية مئذنة شهيرة بُنيت في عهد الموحدين.',
+          'تقع وسط المملكة المغربية قرب جبال الأطلس.'
+        ],
+        fact: 'شُيّد جامع الكتبية في مراكش في القرن الثاني عشر الميلادي، وتُعد مئذنته نموذجاً ملهماً لصومعة حسان في الرباط.'
+      },
+      {
+        id: 'mar-2',
+        city: 'شفشاون — المدينة الزرقاء في جبال الريف',
+        country: 'المغرب',
+        lat: 35.1688,
+        lng: -5.2636,
+        biome: 'maghreb',
+        streetSign: 'ساحة وطاء الحمام • اللؤلؤة الزرقاء',
+        image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/b/b7/Chefchaouen_blue_alley.jpg/1280px-Chefchaouen_blue_alley.jpg',
+        hints: [
+          'أزقة جبلية ساحرة مطلية بالكامل بدرجات اللون الأزرق والأبيض.',
+          'تقع في أحضان جبال الريف شمال البلاد.',
+          'تقع في شمال المملكة المغربية.'
+        ],
+        fact: 'تأسست مدينة شفشاون عام 1471م، وتشتهر بأزقتها الزرقاء الهادئة التي تجذب الزوار والمصورين من كل أنحاء العالم.'
+      },
+      {
+        id: 'uae-1',
+        city: 'دبي — منطقة برج خليفة ووسط المدينة',
+        country: 'الإمارات',
+        lat: 25.1972,
+        lng: 55.2744,
+        biome: 'gulf',
+        streetSign: 'بوليفارد الشيخ محمد بن راشد',
+        image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/9/93/Burj_Khalifa_and_Downtown_Dubai.jpg/1280px-Burj_Khalifa_and_Downtown_Dubai.jpg',
+        hints: [
+          'ناطحات سحاب زجاجية حديثة يتوسطها أطول برج في العالم.',
+          'مدينة خليجية عالمية تشتهر بواجهاتها البحرية ونافورتها الراقصة.',
+          'تقع في دولة الإمارات العربية المتحدة.'
+        ],
+        fact: 'يبلغ ارتفاع برج خليفة في دبي 828 متراً، ويضم 163 طابقاً، ويمكن رؤية قمته من مسافة تصل إلى 95 كيلومتراً.'
+      },
+      {
+        id: 'qat-1',
+        city: 'الدوحة — سوق واقف وكورنيش الخليج الغربي',
+        country: 'قطر',
+        lat: 25.2867,
+        lng: 51.5333,
+        biome: 'gulf',
+        streetSign: 'شارع الكورنيش • الخليج الغربي',
+        image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/8/80/Doha_Skyline_from_Corniche.jpg/1280px-Doha_Skyline_from_Corniche.jpg',
+        hints: [
+          'أفق من الأبراج المعمارية الفريدة تطل على خليج دائري وسوق تراثي.',
+          'استضافت نهائيات كأس العالم 2022 وتضم متحف الفن الإسلامي.',
+          'عاصمة دولة قطر.'
+        ],
+        fact: 'يجمع كورنيش الدوحة بين المراكب الشراعية الخشبية التقليدية (اللنجات) وأبراج الخليج الغربي الحديثة.'
+      },
+      {
+        id: 'jor-1',
+        city: 'عمّان — المدرج الروماني وجبل القلعة',
+        country: 'الأردن',
+        lat: 31.9516,
+        lng: 35.9393,
+        biome: 'levant',
+        streetSign: 'وسط البلد • شارع الهاشمي',
+        image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/3/3e/Roman_Theater_Amman_01.jpg/1280px-Roman_Theater_Amman_01.jpg',
+        hints: [
+          'تلال متدرجة تكسوها بيوت حجرية بيضاء ويتوسطها مسرح أثري قديم.',
+          'كانت تُعرف قديماً باسم "فيلادلفيا" وتُلقب بمدينة التلال السبعة.',
+          'عاصمة المملكة الأردنية الهاشمية.'
+        ],
+        fact: 'يتسع المدرج الروماني في وسط مدينة عمّان لحوالي 6,000 متفرج، وقد بُني في القرن الثاني الميلادي.'
+      },
+      {
+        id: 'tun-1',
+        city: 'تونس العاصمة — باب البحر والمدينة العتيقة',
+        country: 'تونس',
+        lat: 36.7992,
+        lng: 10.1756,
+        biome: 'maghreb',
+        streetSign: 'شارع الحبيب بورقيبة • باب البحر',
+        image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/7/73/Bab_El_Bhar_Tunis_2016.jpg/1280px-Bab_El_Bhar_Tunis_2016.jpg',
+        hints: [
+          'قوس حجري تاريخي يفصل بين المدينة العتيقة والشارع الحديث.',
+          'الأبواب الخشبية في هذه البلاد تشتهر باللون الأزرق والزخارف المسمارية.',
+          'تقع في قلب العاصمة التونسية.'
+        ],
+        fact: 'يُسمى باب البحر في تونس بهذا الاسم لأنه كان يواجه بحيرة تونس قبل ردم أجزاء منها لإنشاء المدينة الحديثة.'
+      },
+      {
+        id: 'omn-1',
+        city: 'مسقط — كورنيش مطرح والقلعة',
+        country: 'عُمان',
+        lat: 23.6200,
+        lng: 58.5667,
+        biome: 'desert',
+        streetSign: 'طريق الكورنيش البحري • مطرح',
+        image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/0/07/Mutrah_Corniche%2C_Muscat.jpg/1280px-Mutrah_Corniche%2C_Muscat.jpg',
+        hints: [
+          'خليج بحري تحيط به جبال صخرية داكنة وقلاع برتغالية قديمة.',
+          'يشتهر بسوقه الشعبي المسقوف ورائحة اللبان والبخور.',
+          'تقع في العاصمة العُمانية مسقط.'
+        ],
+        fact: 'يُعد سوق مطرح في مسقط من أقدم الأسواق العربية، وكان ميناءً تجارياً رئيسياً يربط الخليج العربي بالهند.'
+      },
+      {
+        id: 'irq-1',
+        city: 'بغداد — نصب الحرية وساحة التحرير',
+        country: 'العراق',
+        lat: 33.3283,
+        lng: 44.4106,
+        biome: 'historic',
+        streetSign: 'شارع السعدون • جسر الجمهورية',
+        image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/a2/Freedom_Monument_Baghdad.jpg/1280px-Freedom_Monument_Baghdad.jpg',
+        hints: [
+          'جدارية برونزية شهيرة صممها النحات جواد سليم تروي تاريخ البلاد.',
+          'مدينة يعبرها نهر دجلة وتُعرف بدار السلام.',
+          'تقع في قلب العاصمة العراقية بغداد.'
+        ],
+        fact: 'أُنجز نصب الحرية في بغداد عام 1961، ويتكون من 14 قطعة برونزية معلقة على واجهة من الرخام.'
+      },
+      {
+        id: 'lbn-1',
+        city: 'بيروت — ساحة النجمة ووسط البلد',
+        country: 'لبنان',
+        lat: 33.8969,
+        lng: 35.5047,
+        biome: 'levant',
+        streetSign: 'شارع المعرض • وسط بيروت',
+        image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/2/26/Place_de_l%27Etoile_Beirut.jpg/1280px-Place_de_l%27Etoile_Beirut.jpg',
+        hints: [
+          'برج ساعة حجري يتوسط ساحة تتفرع منها شوارع ذات أقواس حجرية.',
+          'تشتهر بالعمارة المشرقية المزينة بالرخام والشرفات المقوسة.',
+          'تقع في وسط العاصمة اللبنانية بيروت.'
+        ],
+        fact: 'صُممت ساحة النجمة في وسط بيروت في عشرينيات القرن الماضي وتتوسطها ساعة العبد التاريخية.'
+      }
+    ];
+
+    // ==================== GAME STATE ====================
+    const DEFAULT_PLAYER_HOUSES = [
+      { id: 'house-me', owner: 'متابع وفي', level: 1, style: 'courtyard', color: '#f8fafc', isCurrentPlayer: true },
+      { id: 'house-2', owner: 'ياسين_الجزائر', level: 2, style: 'villa', color: '#34d399', isCurrentPlayer: false },
+      { id: 'house-3', owner: 'نور_الشام', level: 3, style: 'courtyard', color: '#fbbf24', isCurrentPlayer: false }
+    ];
+
+    let state = {
+      mode: 'arab', // 'arab' or 'custom'
+      playerName: 'متابع وفي',
+      soundEnabled: true,
+      rounds: [],
+      currentRoundIdx: 0,
+      totalScore: 0,
+      spentPointsOnHouse: 0,
+      hintsUsedInRound: 0,
+      roundResults: [], // { location, guessLatLng, distanceKm, points }
+      customLocations: JSON.parse(localStorage.getItem('madinetna_custom_locs') || '[]'),
+      playerHouses: JSON.parse(localStorage.getItem('madinetna_player_houses') || 'null') || DEFAULT_PLAYER_HOUSES,
+      currentGuessLatLng: null,
+      pickedCustomLatLng: null,
+      isMap25D: false
+    };
+
+    // Leaflet Maps Instances
+    let guessMap = null;
+    let guessMarker = null;
+    let guessMapResizeObserver = null;
+    let resultMap = null;
+    let finalMap = null;
+    let pickerMap = null;
+    let pickerMarker = null;
+
+    // ==================== THREE.JS 3D / 2.5D ENGINE STATE ====================
+    let threeEngine = {
+      initialized: false,
+      scene: null,
+      camera: null,
+      renderer: null,
+      streetGroup: null,
+      domeMesh: null,
+      waypoints: [],
+      raycaster: null,
+      mouseNDC: null,
+      viewMode: '3d', // '3d' (3D City Street) or '360' (360 Equirectangular Photo Dome)
+      hasPhotoTexture: false,
+      lon: 0,
+      lat: 4,
+      fov: 72,
+      camZ: 28,
+      targetCamZ: 28,
+      isDragging: false,
+      dragMoved: false,
+      startX: 0,
+      startY: 0,
+      startLon: 0,
+      startLat: 0,
+      animFrameId: null
+    };
+
+    // ==================== WEB AUDIO SYNTHESIZER (NO EXTERNAL AUDIO URLS) ====================
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+    function playTone(freq, type = 'sine', duration = 0.14, gainVal = 0.08) {
+      if (!state.soundEnabled) return;
+      try {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (e) {}
+    }
+
+    function playPinSound() {
+      playTone(520, 'triangle', 0.1, 0.1);
+      setTimeout(() => playTone(780, 'sine', 0.12, 0.08), 60);
+    }
+
+    function playScoreSound(points) {
+      if (points >= 4000) {
+        playTone(523.25, 'sine', 0.15, 0.1);
+        setTimeout(() => playTone(659.25, 'sine', 0.15, 0.1), 110);
+        setTimeout(() => playTone(783.99, 'sine', 0.25, 0.12), 220);
+      } else {
+        playTone(440, 'triangle', 0.18, 0.09);
+        setTimeout(() => playTone(554.37, 'triangle', 0.2, 0.09), 130);
+      }
+    }
+
+    function toggleSound() {
+      state.soundEnabled = !state.soundEnabled;
+      const icon = document.getElementById('sound-icon');
+      icon.className = state.soundEnabled
+        ? 'fa-solid fa-volume-high text-sand-400'
+        : 'fa-solid fa-volume-xmark text-slate-500';
+      showToast(state.soundEnabled ? 'تم تفعيل المؤثرات الصوتية' : 'تم كتم الصوت');
+    }
+
+    // ==================== TOAST NOTIFICATION ====================
+    let toastTimeout = null;
+    function showToast(message, isError = false) {
+      const box = document.getElementById('toast-box');
+      const text = document.getElementById('toast-text');
+      const icon = document.getElementById('toast-icon');
+
+      text.textContent = message;
+      icon.className = isError
+        ? 'fa-solid fa-circle-exclamation text-red-400 text-lg'
+        : 'fa-solid fa-circle-check text-emerald-400 text-lg';
+
+      box.classList.remove('opacity-0', '-translate-y-4');
+      box.classList.add('opacity-100', 'translate-y-0');
+
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        box.classList.add('opacity-0', '-translate-y-4');
+        box.classList.remove('opacity-100', 'translate-y-0');
+      }, 3000);
+    }
+
+    // ==================== SCREEN NAVIGATION ====================
+    function showScreen(screenId) {
+      ['screen-start', 'screen-game', 'screen-round-result', 'screen-final'].forEach(id => {
+        document.getElementById(id).classList.add('hidden');
+      });
+      document.getElementById(screenId).classList.remove('hidden');
+
+      const hud = document.getElementById('gameplay-hud');
+      if (screenId === 'screen-game' || screenId === 'screen-round-result') {
+        hud.classList.remove('hidden');
+        hud.classList.add('flex');
+      } else {
+        hud.classList.add('hidden');
+        hud.classList.remove('flex');
+      }
+    }
+
+    function goHome() {
+      updateCustomBadges();
+      showScreen('screen-start');
+    }
+
+    // ==================== GAME INITIALIZATION ====================
+    function startGame(mode) {
+      const nameInput = document.getElementById('player-name-input').value.trim();
+      if (nameInput) {
+        state.playerName = nameInput;
+        const myHouse = getCurrentPlayerHouse();
+        if (myHouse) {
+          myHouse.owner = nameInput;
+          savePlayerHousesToStorage();
+        }
+      }
+      state.mode = mode;
+
+      let pool = [];
+      if (mode === 'custom') {
+        if (state.customLocations.length === 0) {
+          showToast('لا توجد أماكن مخصصة بعد! أضف مكاناً أو استورد كود التحدي أولاً.', true);
+          openCreatorModal();
+          return;
+        }
+        pool = [...state.customLocations];
+      } else {
+        pool = [...DEFAULT_ARAB_LOCATIONS];
+      }
+
+      // Shuffle and take up to 5 rounds
+      pool.sort(() => Math.random() - 0.5);
+      state.rounds = pool.slice(0, 5);
+      state.currentRoundIdx = 0;
+      state.totalScore = 0;
+      state.roundResults = [];
+
+      playPinSound();
+      loadRound(0);
+    }
+
+    function loadRound(index) {
+      state.currentRoundIdx = index;
+      state.hintsUsedInRound = 0;
+      state.currentGuessLatLng = null;
+
+      const loc = state.rounds[index];
+
+      // Update HUD
+      document.getElementById('hud-round').textContent = `${index + 1} / ${state.rounds.length}`;
+      document.getElementById('hud-score').textContent = state.totalScore.toLocaleString('en-US');
+
+      // Show Subscriber Suggestion Badge if present
+      const subBadge = document.getElementById('subscriber-badge-overlay');
+      if (loc.subscriber) {
+        subBadge.classList.remove('hidden');
+        subBadge.classList.add('flex');
+        document.getElementById('subscriber-badge-text').textContent = `اقتراح المشترك: ${loc.subscriber}`;
+      } else {
+        subBadge.classList.add('hidden');
+        subBadge.classList.remove('flex');
+      }
+
+      // Reset Hints UI
+      const hintsList = document.getElementById('hints-list');
+      if (hintsList) {
+        hintsList.innerHTML = `<p class="text-slate-400 italic">اسحب المشهد 360° أو انقر على الأسهم الخضراء في الشارع للتنقل!</p>`;
+      }
+      const unlockBtn = document.getElementById('unlock-hint-btn');
+      if (unlockBtn) {
+        unlockBtn.disabled = false;
+        unlockBtn.classList.remove('opacity-40', 'cursor-not-allowed');
+        unlockBtn.textContent = 'كشف تلميح (-300 نقطة)';
+      }
+
+      // Reset Guess Button
+      const submitBtn = document.getElementById('submit-guess-btn');
+      submitBtn.disabled = true;
+      submitBtn.className = 'w-full py-3.5 px-6 rounded-2xl bg-slate-800 text-slate-500 font-black text-sm sm:text-base shadow-xl transition flex items-center justify-center gap-2 cursor-not-allowed';
+      document.getElementById('submit-guess-label').textContent = 'اضغط على الخريطة لوضع دبوسك';
+
+      showScreen('screen-game');
+
+      // Build 3D Arab Street & Load 360 Dome Texture
+      setTimeout(() => {
+        initThreeEngine();
+        build3DCityScene(loc);
+        resetViewer();
+        initGuessMap();
+      }, 60);
+    }
+
+    // ==================== THREE.JS 3D / 2.5D CITY & 360 DOME ENGINE ====================
+    function initThreeEngine() {
+      const container = document.getElementById('three-container');
+      if (threeEngine.initialized) {
+        onThreeResize();
+        return;
+      }
+
+      const width = container.clientWidth || window.innerWidth;
+      const height = container.clientHeight || (window.innerHeight - 64);
+
+      threeEngine.scene = new THREE.Scene();
+      threeEngine.camera = new THREE.PerspectiveCamera(threeEngine.fov, width / height, 0.1, 1000);
+      threeEngine.camera.position.set(0, 3.2, 28);
+
+      threeEngine.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      threeEngine.renderer.setSize(width, height);
+      threeEngine.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      threeEngine.renderer.shadowMap.enabled = true;
+      threeEngine.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+      container.innerHTML = '';
+      container.appendChild(threeEngine.renderer.domElement);
+
+      threeEngine.raycaster = new THREE.Raycaster();
+      threeEngine.mouseNDC = new THREE.Vector2();
+
+      // Lighting
+      const ambientLight = new THREE.AmbientLight(0xfff5e4, 0.78);
+      threeEngine.scene.add(ambientLight);
+
+      const sunLight = new THREE.DirectionalLight(0xffe6b8, 1.15);
+      sunLight.position.set(35, 65, 25);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.width = 1024;
+      sunLight.shadow.mapSize.height = 1024;
+      threeEngine.scene.add(sunLight);
+
+      // 360 Equirectangular Sphere Dome
+      const domeGeo = new THREE.SphereGeometry(260, 48, 32);
+      domeGeo.scale(-1, 1, 1); // Invert normals inward
+      const domeMat = new THREE.MeshBasicMaterial({ color: 0x1e293b });
+      threeEngine.domeMesh = new THREE.Mesh(domeGeo, domeMat);
+      threeEngine.domeMesh.visible = false;
+      threeEngine.scene.add(threeEngine.domeMesh);
+
+      threeEngine.streetGroup = new THREE.Group();
+      threeEngine.scene.add(threeEngine.streetGroup);
+
+      bindThreeControls(container);
+      window.addEventListener('resize', onThreeResize);
+
+      threeEngine.initialized = true;
+      animateThreeLoop();
+    }
+
+    function onThreeResize() {
+      const container = document.getElementById('three-container');
+      if (!container || !threeEngine.renderer || !threeEngine.camera) return;
+      const w = container.clientWidth || window.innerWidth;
+      const h = container.clientHeight || (window.innerHeight - 64);
+      threeEngine.camera.aspect = w / h;
+      threeEngine.camera.updateProjectionMatrix();
+      threeEngine.renderer.setSize(w, h);
+    }
+
+    function createStreetSignTexture(text, bgColor = '#065f46', borderColor = '#ffffff') {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 160;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = bgColor;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 10;
+      ctx.strokeRect(12, 12, canvas.width - 24, canvas.height - 24);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 34px Cairo, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    function build3DCityScene(loc) {
+      // Clear previous street objects
+      while (threeEngine.streetGroup.children.length > 0) {
+        threeEngine.streetGroup.remove(threeEngine.streetGroup.children[0]);
+      }
+      threeEngine.waypoints = [];
+
+      const biome = loc.biome || 'maghreb';
+      const themes = {
+        maghreb: {
+          sky: 0x38bdf8,
+          fog: 0xbae6fd,
+          ground: 0xd6d3d1,
+          wallColors: [0xf8fafc, 0xfef3c7, 0xe0f2fe, 0xfde68a],
+          accent: 0x0284c7,
+          hasPalm: true,
+          hasTowers: false
+        },
+        gulf: {
+          sky: 0x0ea5e9,
+          fog: 0xe0f2fe,
+          ground: 0xe7e5e4,
+          wallColors: [0x38bdf8, 0x94a3b8, 0xe2e8f0, 0x0284c7],
+          accent: 0xd97706,
+          hasPalm: true,
+          hasTowers: true
+        },
+        historic: {
+          sky: 0xf59e0b,
+          fog: 0xfde68a,
+          ground: 0xd6c7b2,
+          wallColors: [0xe7cba9, 0xd4a373, 0xf3e5ab, 0xc89f72],
+          accent: 0x92400e,
+          hasPalm: false,
+          hasTowers: false
+        },
+        levant: {
+          sky: 0x60a5fa,
+          fog: 0xdbeafe,
+          ground: 0xcbd5e1,
+          wallColors: [0xf5f5f4, 0xe7e5e4, 0xfef9c3, 0xd6d3d1],
+          accent: 0x15803d,
+          hasPalm: false,
+          hasTowers: false
+        },
+        desert: {
+          sky: 0xfbbf24,
+          fog: 0xfef3c7,
+          ground: 0xe6ccb2,
+          wallColors: [0xd4a373, 0xbc8a5f, 0xe6ccb2, 0xc9966b],
+          accent: 0x78350f,
+          hasPalm: true,
+          hasTowers: false
+        }
+      };
+
+      const cfg = themes[biome] || themes.maghreb;
+      threeEngine.scene.background = new THREE.Color(cfg.sky);
+      threeEngine.scene.fog = new THREE.FogExp2(cfg.fog, 0.0075);
+
+      // Ground / Sidewalk Plane
+      const groundMat = new THREE.MeshStandardMaterial({ color: cfg.ground, roughness: 0.9 });
+      const ground = new THREE.Mesh(new THREE.PlaneGeometry(240, 260), groundMat);
+      ground.rotation.x = -Math.PI / 2;
+      ground.receiveShadow = true;
+      threeEngine.streetGroup.add(ground);
+
+      // Paved Asphalt Road
+      const roadMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
+      const road = new THREE.Mesh(new THREE.PlaneGeometry(13, 260), roadMat);
+      road.rotation.x = -Math.PI / 2;
+      road.position.y = 0.02;
+      road.receiveShadow = true;
+      threeEngine.streetGroup.add(road);
+
+      // Dashed Road Center Lines
+      const dashMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+      for (let z = -100; z <= 90; z += 8) {
+        const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 3.8), dashMat);
+        dash.rotation.x = -Math.PI / 2;
+        dash.position.set(0, 0.04, z);
+        threeEngine.streetGroup.add(dash);
+      }
+
+      // 3D Street Waypoint Arrows (Google Street View Style)
+      const wpPositions = [35, 18, 0, -18, -36, -54];
+      wpPositions.forEach((wz) => {
+        const ringGeo = new THREE.RingGeometry(0.65, 1.05, 24);
+        const ringMat = new THREE.MeshBasicMaterial({ color: 0x10b981, side: THREE.DoubleSide, transparent: true, opacity: 0.85 });
+        const ring = new THREE.Mesh(ringGeo, ringMat);
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.set(0, 0.07, wz);
+        ring.userData = { targetZ: wz + 6 };
+        threeEngine.streetGroup.add(ring);
+        threeEngine.waypoints.push(ring);
+      });
+
+      // Deterministic seed from location ID so each city looks distinct
+      let seed = 0;
+      for (let i = 0; i < loc.id.length; i++) seed += loc.id.charCodeAt(i) * (i + 3);
+      const rand = () => {
+        seed = (seed * 9301 + 49297) % 233280;
+        return seed / 233280;
+      };
+
+      // Generate 2.5D / 3D Arab Buildings along both sides of the street
+      for (let z = -85; z <= 55; z += 13) {
+        [-1, 1].forEach((side) => {
+          const bWidth = 7.5 + rand() * 3.5;
+          const bDepth = 9.5 + rand() * 2;
+          const bHeight = cfg.hasTowers ? (18 + rand() * 26) : (7.5 + rand() * 7.5);
+          const colorHex = cfg.wallColors[Math.floor(rand() * cfg.wallColors.length)];
+
+          const bMat = new THREE.MeshStandardMaterial({
+            color: colorHex,
+            roughness: cfg.hasTowers ? 0.25 : 0.75,
+            metalness: cfg.hasTowers ? 0.55 : 0.05
+          });
+
+          const building = new THREE.Mesh(new THREE.BoxGeometry(bWidth, bHeight, bDepth), bMat);
+          const xPos = side * (7.2 + bWidth / 2);
+          building.position.set(xPos, bHeight / 2, z);
+          building.castShadow = true;
+          building.receiveShadow = true;
+          threeEngine.streetGroup.add(building);
+
+          // Decorative Cornice / Roof Trim
+          const trimMat = new THREE.MeshStandardMaterial({ color: cfg.accent });
+          const trim = new THREE.Mesh(new THREE.BoxGeometry(bWidth + 0.3, 0.45, bDepth + 0.3), trimMat);
+          trim.position.set(xPos, bHeight + 0.2, z);
+          threeEngine.streetGroup.add(trim);
+
+          // Arched Windows / Mashrabiya Panels facing the street
+          const winMat = new THREE.MeshStandardMaterial({ color: cfg.hasTowers ? 0x0f172a : 0x3b2f2f });
+          const floors = Math.min(5, Math.floor(bHeight / 3.4));
+          for (let f = 1; f <= floors; f++) {
+            for (let wzOff = -2.5; wzOff <= 2.5; wzOff += 2.5) {
+              const win = new THREE.Mesh(new THREE.BoxGeometry(0.25, 1.35, 1.05), winMat);
+              win.position.set(side * 7.15, f * 3.0 - 0.8, z + wzOff);
+              threeEngine.streetGroup.add(win);
+            }
+          }
+
+          // Street Lamps & Palm Trees
+          if (Math.abs(z) % 26 === 7) {
+            // Lamp Post
+            const pole = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.1, 0.14, 5.2, 8),
+              new THREE.MeshStandardMaterial({ color: 0x334155 })
+            );
+            pole.position.set(side * 6.6, 2.6, z + 4.5);
+            threeEngine.streetGroup.add(pole);
+
+            const bulb = new THREE.Mesh(
+              new THREE.SphereGeometry(0.28, 10, 10),
+              new THREE.MeshBasicMaterial({ color: 0xfef08a })
+            );
+            bulb.position.set(side * 6.2, 5.1, z + 4.5);
+            threeEngine.streetGroup.add(bulb);
+
+            // 3D Palm Tree
+            if (cfg.hasPalm) {
+              const trunk = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.18, 0.32, 6.2, 8),
+                new THREE.MeshStandardMaterial({ color: 0x78350f })
+              );
+              trunk.position.set(side * 6.8, 3.1, z - 4.5);
+              threeEngine.streetGroup.add(trunk);
+
+              const frondMat = new THREE.MeshStandardMaterial({ color: 0x15803d });
+              for (let a = 0; a < 6; a++) {
+                const frond = new THREE.Mesh(new THREE.ConeGeometry(0.85, 2.8, 5), frondMat);
+                frond.position.set(side * 6.8, 6.2, z - 4.5);
+                frond.rotation.z = 0.95;
+                frond.rotation.y = (a * Math.PI) / 3;
+                threeEngine.streetGroup.add(frond);
+              }
+            }
+          }
+        });
+      }
+
+      // Iconic Distant Mosque Dome & Minaret Landmark
+      const mosqueGroup = new THREE.Group();
+      const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(5.5, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2),
+        new THREE.MeshStandardMaterial({ color: 0xd4a03e, metalness: 0.35, roughness: 0.4 })
+      );
+      dome.position.y = 11;
+      mosqueGroup.add(dome);
+
+      const base = new THREE.Mesh(
+        new THREE.BoxGeometry(13, 11, 13),
+        new THREE.MeshStandardMaterial({ color: cfg.wallColors[0] })
+      );
+      base.position.y = 5.5;
+      mosqueGroup.add(base);
+
+      const minaret = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.85, 1.15, 24, 12),
+        new THREE.MeshStandardMaterial({ color: cfg.wallColors[0] })
+      );
+      minaret.position.set(7.5, 12, 0);
+      mosqueGroup.add(minaret);
+
+      const minaretTop = new THREE.Mesh(
+        new THREE.ConeGeometry(1.1, 3.2, 12),
+        new THREE.MeshStandardMaterial({ color: 0x10b981 })
+      );
+      minaretTop.position.set(7.5, 25.5, 0);
+      mosqueGroup.add(minaretTop);
+
+      mosqueGroup.position.set(0, 0, -98);
+      threeEngine.streetGroup.add(mosqueGroup);
+
+      // 3D Arabic Street Signpost with Visual Clue
+      const signText = loc.streetSign || `حي ${loc.country} • جادة السلام`;
+      const signTex = createStreetSignTexture(signText);
+      const signBoard = new THREE.Mesh(
+        new THREE.BoxGeometry(3.6, 1.1, 0.14),
+        new THREE.MeshBasicMaterial({ map: signTex })
+      );
+      signBoard.position.set(-5.6, 3.3, 16);
+      signBoard.rotation.y = 0.25;
+      threeEngine.streetGroup.add(signBoard);
+
+      const signPole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.08, 0.08, 3.4, 8),
+        new THREE.MeshStandardMaterial({ color: 0x475569 })
+      );
+      signPole.position.set(-5.6, 1.7, 16);
+      threeEngine.streetGroup.add(signPole);
+
+      // Build 3D Player Houses along the Street Neighborhood
+      buildPlayerHousesInStreet();
+
+      // Load 360 Photo Dome Texture if available (with automatic 3D fallback)
+      threeEngine.hasPhotoTexture = false;
+      set3DViewMode('3d');
+
+      if (loc.image && loc.image.trim() !== '') {
+        const loader = new THREE.TextureLoader();
+        loader.setCrossOrigin('anonymous');
+        loader.load(
+          loc.image,
+          (texture) => {
+            threeEngine.domeMesh.material.map = texture;
+            threeEngine.domeMesh.material.color.setHex(0xffffff);
+            threeEngine.domeMesh.material.needsUpdate = true;
+            threeEngine.hasPhotoTexture = true;
+          },
+          undefined,
+          () => {
+            // Keep 3D City Street active seamlessly on CORS/network error
+            threeEngine.hasPhotoTexture = false;
+          }
+        );
+      }
+    }
+
+    function set3DViewMode(mode) {
+      threeEngine.viewMode = mode;
+      const btnLabel = document.getElementById('view-mode-label');
+      const btnIcon = document.getElementById('view-mode-icon');
+      const visitBar = document.getElementById('houses-visit-bar');
+
+      if (mode === '360' && threeEngine.hasPhotoTexture) {
+        threeEngine.streetGroup.visible = false;
+        threeEngine.domeMesh.visible = true;
+        if (visitBar) visitBar.classList.add('hidden');
+        btnLabel.textContent = 'بانوراما 360°';
+        btnIcon.className = 'fa-solid fa-panorama';
+      } else {
+        threeEngine.viewMode = '3d';
+        threeEngine.streetGroup.visible = true;
+        threeEngine.domeMesh.visible = false;
+        if (visitBar) {
+          visitBar.classList.remove('hidden');
+          visitBar.classList.add('flex');
+        }
+        btnLabel.textContent = 'مدينة 3D';
+        btnIcon.className = 'fa-solid fa-city';
+      }
+    }
+
+    function toggle3DViewMode() {
+      if (threeEngine.viewMode === '3d') {
+        if (!threeEngine.hasPhotoTexture) {
+          showToast('وضع البانوراما غير متاح لهذه النقطة — أنت تستكشف العالم 3D التفاعلي!', false);
+          return;
+        }
+        set3DViewMode('360');
+        showToast('تم التبديل إلى عرض البانوراما 360°');
+      } else {
+        set3DViewMode('3d');
+        showToast('تم التبديل إلى عرض الشارع ثلاثي الأبعاد 3D');
+      }
+      playPinSound();
+    }
+
+    function stepStreetWaypoint(dir) {
+      if (threeEngine.viewMode !== '3d') {
+        set3DViewMode('3d');
+      }
+      threeEngine.targetCamZ = Math.max(-50, Math.min(40, threeEngine.targetCamZ - dir * 12));
+      playTone(340, 'sine', 0.08, 0.06);
+    }
+
+    function bindThreeControls(container) {
+      container.addEventListener('pointerdown', (e) => {
+        threeEngine.isDragging = true;
+        threeEngine.dragMoved = false;
+        threeEngine.startX = e.clientX;
+        threeEngine.startY = e.clientY;
+        threeEngine.startLon = threeEngine.lon;
+        threeEngine.startLat = threeEngine.lat;
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        if (!threeEngine.isDragging) return;
+        const dx = e.clientX - threeEngine.startX;
+        const dy = e.clientY - threeEngine.startY;
+        if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
+          threeEngine.dragMoved = true;
+        }
+        threeEngine.lon = threeEngine.startLon - dx * 0.22;
+        threeEngine.lat = Math.max(-45, Math.min(60, threeEngine.startLat + dy * 0.18));
+      });
+
+      window.addEventListener('pointerup', (e) => {
+        if (threeEngine.isDragging && !threeEngine.dragMoved && threeEngine.viewMode === '3d') {
+          // Raycast click on 3D Street Waypoints
+          const rect = container.getBoundingClientRect();
+          threeEngine.mouseNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+          threeEngine.mouseNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+          threeEngine.raycaster.setFromCamera(threeEngine.mouseNDC, threeEngine.camera);
+          const hits = threeEngine.raycaster.intersectObjects(threeEngine.waypoints);
+          if (hits.length > 0) {
+            threeEngine.targetCamZ = hits[0].object.userData.targetZ;
+            playPinSound();
+          }
+        }
+        threeEngine.isDragging = false;
+      });
+
+      container.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        zoomViewer(e.deltaY > 0 ? 5 : -5);
+      }, { passive: false });
+
+      // Keyboard Arrow / WASD support for 3D street movement
+      window.addEventListener('keydown', (e) => {
+        if (document.getElementById('screen-game').classList.contains('hidden')) return;
+        if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') stepStreetWaypoint(1);
+        if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') stepStreetWaypoint(-1);
+        if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') threeEngine.lon -= 8;
+        if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') threeEngine.lon += 8;
+      });
+    }
+
+    function animateThreeLoop() {
+      threeEngine.animFrameId = requestAnimationFrame(animateThreeLoop);
+      if (!threeEngine.renderer || !threeEngine.scene || !threeEngine.camera) return;
+
+      // Smooth camera forward/backward movement
+      threeEngine.camZ += (threeEngine.targetCamZ - threeEngine.camZ) * 0.12;
+      threeEngine.camera.position.z = threeEngine.camZ;
+
+      // Convert spherical lon/lat to camera lookAt target
+      const phi = THREE.MathUtils.degToRad(90 - threeEngine.lat);
+      const theta = THREE.MathUtils.degToRad(threeEngine.lon - 90);
+
+      const targetX = threeEngine.camera.position.x + 100 * Math.sin(phi) * Math.cos(theta);
+      const targetY = threeEngine.camera.position.y + 100 * Math.cos(phi);
+      const targetZ = threeEngine.camera.position.z + 100 * Math.sin(phi) * Math.sin(theta);
+
+      threeEngine.camera.lookAt(targetX, targetY, targetZ);
+
+      // Sync Top Compass with 3D Camera Heading
+      const heading = Math.round(((threeEngine.lon % 360) + 360) % 360);
+      const needle = document.getElementById('compass-needle');
+      const dirLabel = document.getElementById('compass-dir');
+      if (needle && dirLabel) {
+        needle.style.transform = `rotate(${-heading}deg)`;
+        const dirs = ['شمال', 'شمال شرق', 'شرق', 'جنوب شرق', 'جنوب', 'جنوب غرب', 'غرب', 'شمال غرب'];
+        dirLabel.textContent = dirs[Math.round(heading / 45) % 8];
+      }
+
+      threeEngine.renderer.render(threeEngine.scene, threeEngine.camera);
+    }
+
+    function zoomViewer(deltaFov) {
+      threeEngine.fov = Math.max(32, Math.min(92, threeEngine.fov + deltaFov));
+      if (threeEngine.camera) {
+        threeEngine.camera.fov = threeEngine.fov;
+        threeEngine.camera.updateProjectionMatrix();
+      }
+      playTone(460, 'sine', 0.05, 0.04);
+    }
+
+    function resetViewer() {
+      threeEngine.lon = 0;
+      threeEngine.lat = 4;
+      threeEngine.fov = 72;
+      threeEngine.targetCamZ = 28;
+      threeEngine.camZ = 28;
+      if (threeEngine.camera) {
+        threeEngine.camera.fov = threeEngine.fov;
+        threeEngine.camera.position.set(0, 3.2, 28);
+        threeEngine.camera.updateProjectionMatrix();
+      }
+    }
+
+    // ==================== HINTS SYSTEM ====================
+    function unlockNextHint() {
+      const loc = state.rounds[state.currentRoundIdx];
+      if (!loc || !Array.isArray(loc.hints)) return;
+
+      const hintsList = document.getElementById('hints-list');
+      const unlockBtn = document.getElementById('unlock-hint-btn');
+      if (!hintsList) return;
+
+      if (state.hintsUsedInRound === 0) {
+        hintsList.innerHTML = '';
+      }
+
+      if (state.hintsUsedInRound < loc.hints.length) {
+        const hintText = loc.hints[state.hintsUsedInRound];
+        state.hintsUsedInRound += 1;
+        state.totalScore = Math.max(0, state.totalScore - 300);
+        document.getElementById('hud-score').textContent = state.totalScore.toLocaleString('en-US');
+
+        const item = document.createElement('div');
+        item.className = 'bg-midnight-950/90 border border-sand-500/30 rounded-xl px-3 py-2 text-xs text-sand-100';
+        item.innerHTML = `<span class="font-black text-sand-400 ml-1">تلميح ${state.hintsUsedInRound}:</span> ${hintText}`;
+        hintsList.appendChild(item);
+
+        playPinSound();
+        showToast('تم كشف تلميح (-300 نقطة)');
+      }
+
+      if (state.hintsUsedInRound >= loc.hints.length && unlockBtn) {
+        unlockBtn.disabled = true;
+        unlockBtn.classList.add('opacity-40', 'cursor-not-allowed');
+        unlockBtn.textContent = 'تم كشف جميع التلميحات';
+      }
+    }
+
+    // ==================== LEAFLET GUESS MAP (2D & 2.5D) ====================
+    function initGuessMap() {
+      const mapEl = document.getElementById('guess-map');
+      if (!mapEl) return;
+
+      if (guessMapResizeObserver) {
+        guessMapResizeObserver.disconnect();
+        guessMapResizeObserver = null;
+      }
+
+      if (guessMap) {
+        guessMap.remove();
+        guessMap = null;
+        guessMarker = null;
+      }
+
+      guessMap = L.map('guess-map', {
+        center: [26.0, 24.0],
+        zoom: 3,
+        minZoom: 2,
+        maxZoom: 16,
+        worldCopyJump: true
+      });
+
+      const esriLayer = L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+        { attribution: '&copy; Esri' }
+      );
+      const osmFallback = L.tileLayer(
+        'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+        { attribution: '&copy; OpenStreetMap' }
+      );
+
+      esriLayer.addTo(guessMap);
+      esriLayer.on('tileerror', () => {
+        if (!guessMap.hasLayer(osmFallback)) {
+          osmFallback.addTo(guessMap);
+        }
+      });
+
+      guessMap.on('click', (e) => {
+        state.currentGuessLatLng = e.latlng;
+        playPinSound();
+
+        const guessIcon = L.divIcon({
+          className: 'custom-guess-pin',
+          html: '<i class="fa-solid fa-location-pin"></i>',
+          iconSize: [28, 28],
+          iconAnchor: [14, 14]
+        });
+
+        if (guessMarker) {
+          guessMarker.setLatLng(e.latlng);
+        } else {
+          guessMarker = L.marker(e.latlng, { icon: guessIcon }).addTo(guessMap);
+        }
+
+        const submitBtn = document.getElementById('submit-guess-btn');
+        submitBtn.disabled = false;
+        submitBtn.className = 'w-full py-3.5 px-6 rounded-2xl bg-gradient-to-l from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 text-white font-black text-sm sm:text-base shadow-xl shadow-emerald-600/25 transition flex items-center justify-center gap-2 cursor-pointer active:scale-95';
+        document.getElementById('submit-guess-label').textContent = 'تأكيد التخمين';
+      });
+
+      const wrapper = document.getElementById('mini-map-wrapper');
+      if (wrapper && typeof ResizeObserver !== 'undefined') {
+        guessMapResizeObserver = new ResizeObserver(() => {
+          if (guessMap) {
+            guessMap.invalidateSize();
+          }
+        });
+        guessMapResizeObserver.observe(wrapper);
+      }
+
+      setTimeout(() => {
+        if (guessMap) guessMap.invalidateSize();
+      }, 120);
+    }
+
+    function toggleMapExpand() {
+      const wrapper = document.getElementById('mini-map-wrapper');
+      const icon = document.getElementById('map-expand-icon');
+      if (!wrapper) return;
+      wrapper.classList.toggle('expanded');
+      if (icon) {
+        icon.className = wrapper.classList.contains('expanded')
+          ? 'fa-solid fa-down-left-and-up-right-to-center'
+          : 'fa-solid fa-up-right-and-down-left-from-center';
+      }
+      setTimeout(() => {
+        if (guessMap) guessMap.invalidateSize();
+      }, 340);
+    }
+
+    function toggleMap25D() {
+      state.isMap25D = !state.isMap25D;
+      const mapDiv = document.getElementById('guess-map');
+      const btn = document.getElementById('map-25d-btn');
+      if (mapDiv) {
+        mapDiv.classList.toggle('map-25d-tilted', state.isMap25D);
+      }
+      if (btn) {
+        btn.classList.toggle('bg-emerald-600', state.isMap25D);
+        btn.classList.toggle('text-white', state.isMap25D);
+      }
+      playPinSound();
+      showToast(state.isMap25D ? 'تم تفعيل منظور الخريطة 2.5D' : 'تمت العودة للخريطة المسطحة 2D');
+      setTimeout(() => {
+        if (guessMap) guessMap.invalidateSize();
+      }, 480);
+    }
+
+    // ==================== DISTANCE & SCORING ====================
+    function calculateDistanceKm(lat1, lon1, lat2, lon2) {
+      const toRad = (deg) => (deg * Math.PI) / 180;
+      const R = 6371;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+        Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      return Math.round(R * c);
+    }
+
+    function calculatePointsFromDistance(distanceKm) {
+      if (distanceKm <= 5) return 5000;
+      const raw = 5000 * Math.exp(-distanceKm / 1450);
+      return Math.max(100, Math.round(raw));
+    }
+
+    function confirmGuess() {
+      if (!state.currentGuessLatLng) {
+        showToast('اضغط على الخريطة أولاً لتحديد موقعك!', true);
+        return;
+      }
+
+      const loc = state.rounds[state.currentRoundIdx];
+      const distanceKm = calculateDistanceKm(
+        state.currentGuessLatLng.lat,
+        state.currentGuessLatLng.lng,
+        loc.lat,
+        loc.lng
+      );
+      const points = calculatePointsFromDistance(distanceKm);
+
+      state.totalScore += points;
+      state.roundResults.push({
+        location: loc,
+        guessLatLng: state.currentGuessLatLng,
+        distanceKm,
+        points
+      });
+
+      document.getElementById('hud-score').textContent = state.totalScore.toLocaleString('en-US');
+      playScoreSound(points);
+
+      showScreen('screen-round-result');
+
+      const badge = document.getElementById('round-feedback-badge');
+      if (points >= 4500) {
+        badge.textContent = 'أسطورة القناة! إجابة دقيقة جداً 🎯';
+      } else if (points >= 3000) {
+        badge.textContent = 'ممتاز! قريب جداً من الهدف 👏';
+      } else if (points >= 1500) {
+        badge.textContent = 'محاولة جيدة! في الاتجاه الصحيح 🧭';
+      } else {
+        badge.textContent = 'بعيد قليلاً — الجولة القادمة أفضل! 🌍';
+      }
+
+      document.getElementById('result-city-title').textContent = `${loc.city} — ${loc.country}`;
+      document.getElementById('result-distance').textContent = `${distanceKm.toLocaleString('en-US')} كم`;
+      document.getElementById('result-points').textContent = `+${points.toLocaleString('en-US')}`;
+      document.getElementById('result-score-bar').style.width = `${Math.min(100, Math.round((points / 5000) * 100))}%`;
+      document.getElementById('result-fact').textContent = loc.fact || `تقع هذه المنطقة في ${loc.country}.`;
+
+      const nextBtn = document.getElementById('next-round-btn');
+      const isLastRound = state.currentRoundIdx >= state.rounds.length - 1;
+      nextBtn.innerHTML = isLastRound
+        ? '<span>عرض النتيجة النهائية</span><i class="fa-solid fa-trophy mr-2"></i>'
+        : '<span>الجولة التالية</span><i class="fa-solid fa-arrow-left mr-2"></i>';
+
+      setTimeout(() => {
+        if (resultMap) resultMap.remove();
+        resultMap = L.map('result-map');
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+          attribution: '&copy; OpenStreetMap &copy; CARTO'
+        }).addTo(resultMap);
+
+        const guessIcon = L.divIcon({
+          className: 'custom-guess-pin',
+          html: '<i class="fa-solid fa-location-pin"></i>',
+          iconSize: [28, 28],
+          iconAnchor: [14, 14]
+        });
+        const actualIcon = L.divIcon({
+          className: 'custom-actual-pin',
+          html: '<i class="fa-solid fa-flag-checkered"></i>',
+          iconSize: [30, 30],
+          iconAnchor: [15, 15]
+        });
+
+        const gMarker = L.marker([state.currentGuessLatLng.lat, state.currentGuessLatLng.lng], { icon: guessIcon })
+          .addTo(resultMap)
+          .bindPopup('تخمينك');
+        const aMarker = L.marker([loc.lat, loc.lng], { icon: actualIcon })
+          .addTo(resultMap)
+          .bindPopup(`الموقع الصحيح: ${loc.city}`);
+        const line = L.polyline(
+          [[state.currentGuessLatLng.lat, state.currentGuessLatLng.lng], [loc.lat, loc.lng]],
+          { color: '#f59e0b', weight: 3, dashArray: '6, 6' }
+        ).addTo(resultMap);
+
+        resultMap.fitBounds(L.featureGroup([gMarker, aMarker, line]).getBounds().pad(0.3));
+      }, 90);
+    }
+
+    function nextRound() {
+      if (state.currentRoundIdx + 1 < state.rounds.length) {
+        loadRound(state.currentRoundIdx + 1);
+      } else {
+        showFinalSummary();
+      }
+    }
+
+    // ==================== PLAYER HOUSES 3D SYSTEM ====================
+    function getCurrentPlayerHouse() {
+      let mine = state.playerHouses.find(h => h.isCurrentPlayer);
+      if (!mine && state.playerHouses.length > 0) {
+        mine = state.playerHouses[0];
+        mine.isCurrentPlayer = true;
+      }
+      return mine;
+    }
+
+    function savePlayerHousesToStorage() {
+      localStorage.setItem('madinetna_player_houses', JSON.stringify(state.playerHouses));
+      updateHouseHeaderBadge();
+    }
+
+    function updateHouseHeaderBadge() {
+      const mine = getCurrentPlayerHouse();
+      const badge = document.getElementById('header-house-lvl');
+      if (badge && mine) {
+        badge.textContent = `Lv.${mine.level}`;
+      }
+      renderHousesVisitBar();
+    }
+
+    function getAvailableBuildPoints() {
+      return Math.max(0, state.totalScore - state.spentPointsOnHouse);
+    }
+
+    function buildPlayerHousesInStreet() {
+      if (!threeEngine.streetGroup) return;
+
+      const zSlots = [24, 6, -12, -30, -48];
+      state.playerHouses.slice(0, zSlots.length).forEach((house, idx) => {
+        const side = idx % 2 === 0 ? 1 : -1;
+        const zPos = zSlots[idx];
+        const floors = Math.max(1, Math.min(6, house.level || 1));
+        const bWidth = house.style === 'tower' ? 6.2 : 8.2;
+        const bHeight = house.style === 'tower' ? floors * 4.2 : floors * 3.1;
+        const bDepth = 8.4;
+        const xPos = side * (7.3 + bWidth / 2);
+
+        const houseGroup = new THREE.Group();
+
+        // Main House Body
+        const bodyMat = new THREE.MeshStandardMaterial({
+          color: house.color || '#f8fafc',
+          roughness: 0.65
+        });
+        const body = new THREE.Mesh(new THREE.BoxGeometry(bWidth, bHeight, bDepth), bodyMat);
+        body.position.set(0, bHeight / 2, 0);
+        body.castShadow = true;
+        body.receiveShadow = true;
+        houseGroup.add(body);
+
+        // Roof Accent by House Style
+        if (house.style === 'courtyard') {
+          const dome = new THREE.Mesh(
+            new THREE.SphereGeometry(1.6, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+            new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.4 })
+          );
+          dome.position.set(0, bHeight, 0);
+          houseGroup.add(dome);
+        } else if (house.style === 'villa') {
+          const roof = new THREE.Mesh(
+            new THREE.ConeGeometry(bWidth * 0.65, 2.2, 4),
+            new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.6 })
+          );
+          roof.position.set(0, bHeight + 1.1, 0);
+          roof.rotation.y = Math.PI / 4;
+          houseGroup.add(roof);
+        } else {
+          const spire = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.25, 0.5, 3.2, 8),
+            new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.5 })
+          );
+          spire.position.set(0, bHeight + 1.6, 0);
+          houseGroup.add(spire);
+        }
+
+        // Front Door & Glowing Windows
+        const door = new THREE.Mesh(
+          new THREE.BoxGeometry(0.3, 2.1, 1.3),
+          new THREE.MeshStandardMaterial({ color: 0x78350f })
+        );
+        door.position.set(-side * (bWidth / 2 + 0.05), 1.05, 0);
+        houseGroup.add(door);
+
+        const winMat = new THREE.MeshBasicMaterial({ color: house.isCurrentPlayer ? 0x34d399 : 0xfef08a });
+        for (let f = 1; f <= floors; f++) {
+          [-2.2, 2.2].forEach((wz) => {
+            const win = new THREE.Mesh(new THREE.BoxGeometry(0.25, 1.1, 1.0), winMat);
+            win.position.set(-side * (bWidth / 2 + 0.05), f * 2.8 - 0.5, wz);
+            houseGroup.add(win);
+          });
+        }
+
+        // Name Signboard above the House Door
+        const labelText = `${house.isCurrentPlayer ? '🏠 ' : '🏡 '}${house.owner} (Lv.${house.level})`;
+        const signTex = createStreetSignTexture(
+          labelText,
+          house.isCurrentPlayer ? '#047857' : '#1e293b',
+          house.isCurrentPlayer ? '#34d399' : '#fbbf24'
+        );
+        const nameBoard = new THREE.Mesh(
+          new THREE.BoxGeometry(3.8, 0.95, 0.14),
+          new THREE.MeshBasicMaterial({ map: signTex })
+        );
+        nameBoard.position.set(-side * (bWidth / 2 + 0.2), Math.min(bHeight - 0.8, 3.8), 0);
+        nameBoard.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+        houseGroup.add(nameBoard);
+
+        houseGroup.position.set(xPos, 0, zPos);
+        houseGroup.userData = { houseZ: zPos, owner: house.owner };
+        threeEngine.streetGroup.add(houseGroup);
+      });
+    }
+
+    function visitPlayerHouseByIndex(index) {
+      const zSlots = [24, 6, -12, -30, -48];
+      if (threeEngine.viewMode !== '3d') set3DViewMode('3d');
+      const targetZ = (zSlots[index] ?? 6) + 9;
+      threeEngine.targetCamZ = Math.max(-50, Math.min(40, targetZ));
+      threeEngine.lon = index % 2 === 0 ? 90 : -90;
+      const h = state.playerHouses[index];
+      if (h) {
+        playPinSound();
+        showToast(`أنت الآن أمام بيت (${h.owner}) — المستوى ${h.level}`);
+      }
+    }
+
+    function renderHousesVisitBar() {
+      const container = document.getElementById('houses-visit-buttons');
+      if (!container) return;
+      container.innerHTML = '';
+      state.playerHouses.slice(0, 5).forEach((h, idx) => {
+        const btn = document.createElement('button');
+        btn.onclick = () => visitPlayerHouseByIndex(idx);
+        btn.className = h.isCurrentPlayer
+          ? 'px-2.5 py-1 rounded-lg bg-emerald-600/35 hover:bg-emerald-600/50 border border-emerald-400/50 text-emerald-200 transition'
+          : 'px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 transition';
+        btn.textContent = `${h.owner} Lv.${h.level}`;
+        container.appendChild(btn);
+      });
+    }
+
+    function openHouseModal(fromFinal = false) {
+      document.getElementById('house-modal').classList.remove('hidden');
+      const mine = getCurrentPlayerHouse();
+      if (mine) {
+        document.getElementById('house-owner-input').value = mine.owner || state.playerName;
+        document.getElementById('house-style-input').value = mine.style || 'courtyard';
+        document.getElementById('house-color-input').value = mine.color || '#f8fafc';
+        document.getElementById('house-owner-title').textContent = `${mine.owner} — المستوى ${mine.level}`;
+      }
+      document.getElementById('house-build-points').textContent = `${getAvailableBuildPoints().toLocaleString('en-US')} نقطة`;
+
+      const upgBtn = document.getElementById('upgrade-house-btn');
+      const cost = 1500;
+      if (getAvailableBuildPoints() >= cost) {
+        upgBtn.disabled = false;
+        upgBtn.classList.remove('opacity-40', 'cursor-not-allowed');
+      } else {
+        upgBtn.disabled = true;
+        upgBtn.classList.add('opacity-40', 'cursor-not-allowed');
+      }
+
+      if (fromFinal) {
+        showToast('استخدم نقاط التحدي لترقية بيتك وإضافة طوابق جديدة!');
+      }
+      renderAllPlayerHousesList();
+    }
+
+    function closeHouseModal() {
+      document.getElementById('house-modal').classList.add('hidden');
+      if (!document.getElementById('screen-game').classList.contains('hidden') && state.rounds[state.currentRoundIdx]) {
+        build3DCityScene(state.rounds[state.currentRoundIdx]);
+      }
+    }
+
+    function savePlayerHouseCustomization() {
+      const mine = getCurrentPlayerHouse();
+      if (!mine) return;
+      const ownerVal = document.getElementById('house-owner-input').value.trim();
+      if (ownerVal) {
+        mine.owner = ownerVal;
+        state.playerName = ownerVal;
+        const nameInput = document.getElementById('player-name-input');
+        if (nameInput) nameInput.value = ownerVal;
+      }
+      mine.style = document.getElementById('house-style-input').value;
+      mine.color = document.getElementById('house-color-input').value;
+      savePlayerHousesToStorage();
+      playPinSound();
+      showToast('تم حفظ تصميم بيتك ثلاثي الأبعاد!');
+      openHouseModal();
+    }
+
+    function upgradePlayerHouse() {
+      const cost = 1500;
+      if (getAvailableBuildPoints() < cost) {
+        showToast('تحتاج إلى 1,500 نقطة متاحة لترقية البيت! العب جولات أكثر لجمع النقاط.', true);
+        return;
+      }
+      const mine = getCurrentPlayerHouse();
+      if (!mine) return;
+      state.spentPointsOnHouse += cost;
+      mine.level = (mine.level || 1) + 1;
+      savePlayerHousesToStorage();
+      playScoreSound(5000);
+      showToast(`مبروك! تمت ترقية بيتك إلى المستوى ${mine.level} 🏠✨`);
+      openHouseModal();
+    }
+
+    function addPeerHouse() {
+      const name = document.getElementById('peer-name-input').value.trim();
+      const style = document.getElementById('peer-style-input').value;
+      const lvl = Math.max(1, Math.min(10, parseInt(document.getElementById('peer-lvl-input').value || '1', 10)));
+      if (!name) {
+        showToast('يرجى إدخال اسم اللاعب أولاً!', true);
+        return;
+      }
+      const palette = ['#fbbf24', '#38bdf8', '#f87171', '#a78bfa', '#34d399'];
+      const color = palette[state.playerHouses.length % palette.length];
+      state.playerHouses.push({
+        id: 'peer-' + Date.now(),
+        owner: name,
+        level: lvl,
+        style,
+        color,
+        isCurrentPlayer: false
+      });
+      document.getElementById('peer-name-input').value = '';
+      savePlayerHousesToStorage();
+      playPinSound();
+      showToast(`تمت إضافة بيت اللاعب (${name}) إلى الحي!`);
+      renderAllPlayerHousesList();
+    }
+
+    function deletePlayerHouse(index) {
+      if (state.playerHouses[index]?.isCurrentPlayer) {
+        showToast('لا يمكنك حذف بيت اللاعب الأساسي!', true);
+        return;
+      }
+      state.playerHouses.splice(index, 1);
+      savePlayerHousesToStorage();
+      renderAllPlayerHousesList();
+    }
+
+    function renderAllPlayerHousesList() {
+      const container = document.getElementById('all-player-houses-list');
+      if (!container) return;
+      container.innerHTML = '';
+      state.playerHouses.forEach((h, idx) => {
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between bg-midnight-900 border border-slate-800 px-3 py-2 rounded-xl';
+        row.innerHTML = `
+          <div class="flex items-center gap-2">
+            <span class="w-3 h-3 rounded-full inline-block border border-white/40" style="background:${h.color}"></span>
+            <span class="font-bold text-white">${h.owner}</span>
+            <span class="text-[11px] text-emerald-400 font-bold">المستوى ${h.level}</span>
+            ${h.isCurrentPlayer ? '<span class="text-[10px] bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-full">بيتك</span>' : ''}
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="closeHouseModal(); setTimeout(() => visitPlayerHouseByIndex(${idx}), 120);" class="text-sand-400 hover:text-sand-300 text-xs font-bold">زيارة</button>
+            ${!h.isCurrentPlayer ? `<button onclick="deletePlayerHouse(${idx})" class="text-red-400 hover:text-red-300 px-1"><i class="fa-solid fa-trash"></i></button>` : ''}
+          </div>
+        `;
+        container.appendChild(row);
+      });
+    }
+
+    // ==================== FINAL SUMMARY & YOUTUBE SHARE ====================
+    function showFinalSummary() {
+      showScreen('screen-final');
+      playScoreSound(5000);
+
+      const maxPossible = state.rounds.length * 5000;
+      const ratio = state.totalScore / maxPossible;
+
+      let rankText = 'الرتبة: مستكشف مبتدئ 🗺️';
+      if (ratio >= 0.88) rankText = 'الرتبة: أسطورة الجغرافيا العربية 👑';
+      else if (ratio >= 0.70) rankText = 'الرتبة: رحّالة العرب المخضرم 🧭';
+      else if (ratio >= 0.50) rankText = 'الرتبة: متابع خبير بالمدن 🏙️';
+
+      document.getElementById('final-player-rank').textContent = `${state.playerName} — ${rankText}`;
+      document.getElementById('final-total-score').textContent = state.totalScore.toLocaleString('en-US');
+      document.getElementById('final-max-score').textContent = maxPossible.toLocaleString('en-US');
+
+      // Breakdown List
+      const listEl = document.getElementById('final-rounds-list');
+      listEl.innerHTML = '';
+      state.roundResults.forEach((res, idx) => {
+        const row = document.createElement('div');
+        row.className = 'bg-midnight-950 border border-slate-800 rounded-2xl px-4 py-3 flex items-center justify-between text-xs sm:text-sm';
+        row.innerHTML = `
+          <div class="flex items-center gap-3">
+            <span class="w-7 h-7 rounded-lg bg-sand-500/20 text-sand-400 font-black flex items-center justify-center">${idx + 1}</span>
+            <div>
+              <div class="font-bold text-white">${res.location.city}</div>
+              <div class="text-[11px] text-slate-400">المسافة: ${res.distanceKm.toLocaleString('en-US')} كم</div>
+            </div>
+          </div>
+          <div class="font-black text-emerald-400">+${res.points.toLocaleString('en-US')} نقطة</div>
+        `;
+        listEl.appendChild(row);
+      });
+
+      // Summary Map with all rounds
+      setTimeout(() => {
+        if (finalMap) finalMap.remove();
+        finalMap = L.map('final-summary-map');
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+          attribution: '&copy; OpenStreetMap &copy; CARTO'
+        }).addTo(finalMap);
+
+        const layers = [];
+        state.roundResults.forEach((res, i) => {
+          const actualIcon = L.divIcon({
+            className: 'custom-actual-pin',
+            html: `<span class="text-xs font-black">${i + 1}</span>`,
+            iconSize: [26, 26],
+            iconAnchor: [13, 13]
+          });
+          const m = L.marker([res.location.lat, res.location.lng], { icon: actualIcon })
+            .addTo(finalMap)
+            .bindPopup(`${i + 1}. ${res.location.city} (+${res.points})`);
+          layers.push(m);
+
+          const line = L.polyline(
+            [[res.guessLatLng.lat, res.guessLatLng.lng], [res.location.lat, res.location.lng]],
+            { color: '#10b981', weight: 2, dashArray: '5, 5' }
+          ).addTo(finalMap);
+          layers.push(line);
+        });
+
+        if (layers.length > 0) {
+          finalMap.fitBounds(L.featureGroup(layers).getBounds().pad(0.25));
+        }
+      }, 90);
+    }
+
+    function copyShareResult() {
+      const maxPossible = state.rounds.length * 5000;
+      const mine = getCurrentPlayerHouse();
+      const lines = state.roundResults.map((r, i) => {
+        const icon = r.points >= 4200 ? '🟩' : r.points >= 2500 ? '🟨' : '🟥';
+        return `الجولة ${i + 1}: ${icon} ${r.points} نقطة (${r.distanceKm} كم)`;
+      });
+
+      const shareText = [
+        `🌍 تحدي مدينتنا — متابعي القناة`,
+        `👤 اللاعب: ${state.playerName} ${mine ? `| 🏠 بيته: Lv.${mine.level}` : ''}`,
+        `🏆 النتيجة: ${state.totalScore.toLocaleString('en-US')} / ${maxPossible.toLocaleString('en-US')}`,
+        ...lines,
+        `من يقدر يكسر رقمي ويبني بيت أكبر في التعليقات؟ 🔥`
+      ].join('\n');
+
+      // Fallback copy using textarea + document.execCommand('copy') for iframe safety
+      const tempArea = document.createElement('textarea');
+      tempArea.value = shareText;
+      document.body.appendChild(tempArea);
+      tempArea.select();
+      document.execCommand('copy');
+      document.body.removeChild(tempArea);
+
+      playPinSound();
+      showToast('تم نسخ النتيجة! الصقها الآن في تعليقات القناة 📋');
+    }
+
+    // ==================== CREATOR & SUBSCRIBERS STUDIO ====================
+    function updateCustomBadges() {
+      const count = state.customLocations.length;
+      document.getElementById('custom-count-badge').textContent = `${count} أماكن مضافة`;
+      document.getElementById('modal-custom-count').textContent = count;
+    }
+
+    function openCreatorModal() {
+      document.getElementById('creator-modal').classList.remove('hidden');
+      renderCustomLocationsList();
+
+      setTimeout(() => {
+        if (!pickerMap) {
+          pickerMap = L.map('picker-map', { center: [27.0, 25.0], zoom: 3 });
+          L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png').addTo(pickerMap);
+          pickerMap.on('click', (e) => {
+            state.pickedCustomLatLng = e.latlng;
+            document.getElementById('picker-coords-display').textContent =
+              `Lat: ${e.latlng.lat.toFixed(4)}, Lng: ${e.latlng.lng.toFixed(4)}`;
+            if (pickerMarker) {
+              pickerMarker.setLatLng(e.latlng);
+            } else {
+              pickerMarker = L.marker(e.latlng).addTo(pickerMap);
+            }
+          });
+        }
+        pickerMap.invalidateSize();
+      }, 100);
+    }
+
+    function closeCreatorModal() {
+      document.getElementById('creator-modal').classList.add('hidden');
+      updateCustomBadges();
+    }
+
+    function addCustomLocation() {
+      const city = document.getElementById('custom-city-input').value.trim();
+      const country = document.getElementById('custom-country-input').value.trim();
+      const subscriber = document.getElementById('custom-subscriber-input').value.trim();
+      const biome = document.getElementById('custom-biome-input').value;
+      const image = document.getElementById('custom-img-input').value.trim();
+      const hint = document.getElementById('custom-hint-input').value.trim();
+
+      if (!city || !country || !state.pickedCustomLatLng) {
+        showToast('يرجى ملء اسم البلدة والدولة وتحديد النقطة على الخريطة!', true);
+        return;
+      }
+
+      const newLoc = {
+        id: 'custom-' + Date.now(),
+        city,
+        country,
+        subscriber: subscriber || null,
+        biome,
+        streetSign: `${city} • ${country}`,
+        lat: Number(state.pickedCustomLatLng.lat.toFixed(5)),
+        lng: Number(state.pickedCustomLatLng.lng.toFixed(5)),
+        image,
+        hints: hint ? [hint, `تقع هذه البلدة في ${country}`] : [`تقع هذه البلدة في ${country}`],
+        fact: subscriber
+          ? `مكان مضاف باقتراح المشترك (${subscriber}) في ${city}، ${country}.`
+          : `مكان مضاف من تحدي متابعي القناة في ${city}، ${country}.`
+      };
+
+      state.customLocations.push(newLoc);
+      localStorage.setItem('madinetna_custom_locs', JSON.stringify(state.customLocations));
+
+      // Clear inputs
+      document.getElementById('custom-city-input').value = '';
+      document.getElementById('custom-country-input').value = '';
+      document.getElementById('custom-subscriber-input').value = '';
+      document.getElementById('custom-img-input').value = '';
+      document.getElementById('custom-hint-input').value = '';
+
+      renderCustomLocationsList();
+      updateCustomBadges();
+      playPinSound();
+      showToast(`تمت إضافة "${city}" إلى تحدي المشتركين!`);
+    }
+
+    function renderCustomLocationsList() {
+      const container = document.getElementById('custom-locations-list');
+      updateCustomBadges();
+
+      if (state.customLocations.length === 0) {
+        container.innerHTML = `<p class="text-slate-500 italic py-2">لا توجد أماكن مخصصة حالياً. أضف مكاناً من النموذج أعلاه.</p>`;
+        return;
+      }
+
+      container.innerHTML = '';
+      state.customLocations.forEach((loc, idx) => {
+        const div = document.createElement('div');
+        div.className = 'flex items-center justify-between bg-midnight-950 border border-slate-800 px-3 py-2 rounded-xl';
+        div.innerHTML = `
+          <span class="text-slate-200 font-bold">${idx + 1}. ${loc.city} (${loc.country})</span>
+          <button onclick="deleteCustomLocation(${idx})" class="text-red-400 hover:text-red-300 px-2">
+            <i class="fa-solid fa-trash"></i>
+          </button>
+        `;
+        container.appendChild(div);
+      });
+    }
+
+    function deleteCustomLocation(index) {
+      state.customLocations.splice(index, 1);
+      localStorage.setItem('madinetna_custom_locs', JSON.stringify(state.customLocations));
+      renderCustomLocationsList();
+    }
+
+    function clearCustomLocations() {
+      state.customLocations = [];
+      localStorage.removeItem('madinetna_custom_locs');
+      renderCustomLocationsList();
+      showToast('تم مسح القائمة المخصصة');
+    }
+
+    function exportChallengeCode() {
+      if (state.customLocations.length === 0) {
+        showToast('أضف مكاناً واحداً على الأقل لتصدير الكود!', true);
+        return;
+      }
+      // Encode UTF-8 JSON safely to Base64
+      const jsonStr = JSON.stringify(state.customLocations);
+      const code = btoa(unescape(encodeURIComponent(jsonStr)));
+      const box = document.getElementById('challenge-code-box');
+      box.value = code;
+      box.select();
+      document.execCommand('copy');
+      showToast('تم تصدير ونسخ كود التحدي! شاركه مع متابعيك.');
+    }
+
+    function importChallengeCode() {
+      const code = document.getElementById('challenge-code-box').value.trim();
+      if (!code) {
+        showToast('الرجاء لصق كود التحدي أولاً!', true);
+        return;
+      }
+      try {
+        const jsonStr = decodeURIComponent(escape(atob(code)));
+        const parsed = JSON.parse(jsonStr);
+        if (!Array.isArray(parsed) || parsed.length === 0) throw new Error('Invalid');
+        state.customLocations = parsed;
+        localStorage.setItem('madinetna_custom_locs', JSON.stringify(state.customLocations));
+        renderCustomLocationsList();
+        showToast(`تم استيراد ${parsed.length} أماكن بنجاح! يمكنك بدء اللعب الآن.`);
+      } catch (e) {
+        showToast('كود التحدي غير صالح! تأكد من نسخه بالكامل.', true);
+      }
+    }
+
+    // Initialize badges on load
+    window.onload = function () {
+      updateCustomBadges();
+      updateHouseHeaderBadge();
+    };
+  </script>
+</body>
+</html>
